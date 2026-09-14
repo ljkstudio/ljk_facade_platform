@@ -135,8 +135,10 @@ def test_sequence_carries_the_forming_transition_time():
     jobs = build_sequence(b, panel, receive_height_mm=200.0)
     # 두 번째 pass 는 받는 자세에서 출발하므로 이동량이 100 이다
     assert jobs[1].from_pose_mm is not None
-    assert jobs[1].checks.move.max_travel_mm == pytest.approx(100.0)
-    assert jobs[1].checks.move.seconds == pytest.approx(5.0)
+    mv = jobs[1].checks.move
+    assert mv.max_travel_mm == pytest.approx(100.0)
+    assert mv.constant_velocity_s == pytest.approx(5.0)
+    assert mv.seconds == pytest.approx(5.0 + 20.0 / mv.accel_mm_s2)   # 가감속 0.5 s
 
 
 def test_first_pass_travels_from_home():

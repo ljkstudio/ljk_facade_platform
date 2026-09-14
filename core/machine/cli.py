@@ -72,6 +72,12 @@ def main(argv=None):
         help="job 문서만 읽고 36축을 돌려 본다 (참조 소비자)",
     )
     ap.add_argument(
+        "--fault-axis", type=int, default=None, help="--simulate 와 함께. 이상을 흉내낼 축"
+    )
+    ap.add_argument(
+        "--fault-at", type=float, default=None, help="--simulate 와 함께. 이상 시각 (s)"
+    )
+    ap.add_argument(
         "--emit-result",
         metavar="DIR",
         help="--simulate 와 함께. 시뮬레이션 결과를 완료 보고서로 쓴다",
@@ -125,7 +131,9 @@ def main(argv=None):
             with open(path, encoding="utf-8") as f:
                 doc = json.load(f)
             try:
-                result = simulate_job(doc)
+                result = simulate_job(
+                    doc, fault_axis=args.fault_axis, fault_at_s=args.fault_at
+                )
             except MissingInformation as exc:
                 bad += 1
                 print("[STOP] %s" % path)

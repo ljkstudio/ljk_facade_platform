@@ -49,11 +49,12 @@ def test_final_positions_match_what_the_job_promised():
 
 
 def test_move_time_matches_the_declared_check():
-    """가장 먼 축이 시간을 정한다 — 시뮬레이터가 같은 답을 내야 한다."""
+    """가장 오래 걸리는 축이 시간을 정한다 — 시뮬레이터와 검사가 같은 답을 내야 한다."""
     b = bed()
     d = doc([b.actuator.fixed_rise_mm + 200.0] * 36)
     r = simulate_job(d)
-    assert r.seconds == pytest.approx(200.0 / b.actuator.effective_speed_mm_s, rel=1e-3)
+    declared = build_job([b.actuator.fixed_rise_mm + 200.0] * 36, b).checks.move
+    assert r.seconds == pytest.approx(declared.seconds, rel=1e-9)
 
 
 def test_starts_from_the_declared_pose_not_from_zero():
@@ -158,10 +159,48 @@ def test_unknown_format_is_refused():
         simulate_job(d)
 
 
-def test_report_names_what_the_format_does_not_cover():
-    """계약이 아직 말하지 않는 것 — 넘기는 쪽이 알아야 한다."""
+def test_homing_accel_and_fault_response_are_no_longer_unspecified():
+    """셋은 `bed.motion` 으로 계약에 들어왔다 — 목록에서 빠져야 한다."""
+    r = simulate_job(doc())
+    joined = " ".join(r.unspecified)
+    assert "원점 복귀(홈잉) 절차" not in joined
+    assert "가감속 프로파일" not in joined
+    assert "이상 시 거동" not in joined
+
+
+def test_report_still_names_what_the_format_does_not_cover():
+    """남은 구멍은 계속 들고 다닌다 — 넘기는 쪽이 알아야 한다."""
     r = simulate_job(doc())
     assert r.unspecified
     joined = " ".join(r.unspecified)
-    assert "홈" in joined or "원점" in joined
-    assert "가감속" in joined
+    assert "저크" in joined
+    assert "축별 속도" in joined
+    assert "정지 거리" in joined
+
+
+def test_monotonicity_survives_trapezoidal_acceleration():
+    """가감속이 붙어도 이웃 단차는 여전히 단조다 — 증명이 아니라 실행으로 본다.
+
+    같은 가속도·같은 정격이면 먼 축의 속도가 매 순간 가까운 축 이상이라
+    차의 부호가 안 바뀐다. 무작위 자세로 확인한다.
+    """
+    import random
+
+    rng = random.Random(11)
+    b = bed()
+    lo = b.actuator.fixed_rise_mm
+    assert b.motion.accel_mm_s2 > 0.0, "가속도가 0 이면 이 테스트가 등속을 보는 것이다"
+    for _ in range(6):
+        d = doc([lo + rng.uniform(0.0, 380.0) for _ in range(36)])
+        r = simulate_job(d, samples=400)
+        assert r.path_max_neighbor_mm == pytest.approx(
+            r.endpoint_max_neighbor_mm, abs=1e-6
+        )
+
+
+def test_accel_makes_the_run_longer_than_constant_velocity():
+    b = bed()
+    d = doc([b.actuator.fixed_rise_mm + 200.0] * 36)
+    r = simulate_job(d)
+    assert r.seconds == pytest.approx(200.0 / 20.0 + 20.0 / b.motion.accel_mm_s2)
+    assert r.seconds > 200.0 / 20.0

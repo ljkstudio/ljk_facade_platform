@@ -26,17 +26,18 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
+from core.machine.profile import move_duration, position_at
 from core.machine.validate import JOB_FORMAT, validate_job_document
 
 #: 계약이 아직 다루지 않는 것. 제어반 쪽이 스스로 정해야 하는 부분이다.
+#: (홈잉·가감속·이상 시 거동은 `bed.motion` 으로 계약에 들어왔다.)
 UNSPECIFIED = (
-    "원점 복귀(홈잉) 절차 — stroke 0 이 수축단이라는 약속만 있다",
-    "가감속 프로파일 — 등속으로 본다. 실제 이동 시간은 이보다 길다",
-    "이상 시 거동 — 한 축이 멈추면 나머지를 어떻게 할지 정해져 있지 않다",
-    "완료·실패 보고 형식 — 제어반이 무엇을 돌려주는지 약속이 없다",
+    "저크(S-커브) — 사다리꼴로 본다. S-커브를 쓰면 실제 시간은 조금 더 길다",
     "축별 속도 — 지금은 전 축이 같은 속도라고 가정한다",
+    "이상 검출 방법 — 무엇을 이상으로 볼지(추력 초과·탈조·엔코더 편차)는 제어반 몫이다",
+    "정지 거리 — `stop_all` 이 얼마 만에 서는지. 비상정지 감속도를 모른다",
 )
 
 
@@ -62,6 +63,14 @@ class SimResult:
     final_pin_top_mm: Dict[int, float] = field(default_factory=dict)
     events: List[SimEvent] = field(default_factory=list)
     unspecified: List[str] = field(default_factory=list)
+    #: 이상이 났을 때의 거동. 문서의 `bed.motion.fault_response`.
+    fault_response: str = ""
+    #: 이상이 난 시각. 없으면 None.
+    stopped_at_s: Optional[float] = None
+    #: 전 축이 목표에 닿았는가.
+    reached_target: bool = True
+    #: 실제로 멈춘 자세에서의 이웃 단차 최댓값.
+    stopped_max_neighbor_mm: float = 0.0
 
     def summary(self):
         # type: () -> str
@@ -93,13 +102,15 @@ def _need(doc, path, why):
     return node
 
 
-def simulate_job(doc, samples=256, max_events=200):
-    # type: (Dict[str, Any], int, int) -> SimResult
+def simulate_job(doc, samples=256, max_events=200, fault_axis=None, fault_at_s=None):
+    # type: (Dict[str, Any], int, int, Optional[int], Optional[float]) -> SimResult
     """job 문서를 실행해 본다.
 
     Args:
         doc: `amv1.moldjob/1` 문서. **이것 말고는 아무것도 안 본다.**
         samples: 경로를 몇 점으로 훑을지.
+        fault_axis, fault_at_s: 이상을 흉내낸다. 그때 나머지 축이 어떻게 되는지는
+            문서의 `bed.motion.fault_response` 가 정한다 — 시뮬레이터가 고르지 않는다.
     """
     if not isinstance(doc, dict):
         raise MissingInformation("job 문서가 객체가 아니다")
@@ -125,6 +136,10 @@ def simulate_job(doc, samples=256, max_events=200):
     stroke_max = float(actuator.get("stroke_max_mm", 0.0))
     tilt_limit = float(actuator.get("max_tilt_deg", 0.0))
 
+    motion = doc["bed"].get("motion") or {}
+    fault_response = str(motion.get("fault_response") or "stop_all")
+    accel = float(motion.get("accel_mm_s2") or 0.0)
+
     speed = float(actuator.get("effective_speed_mm_s") or 0.0)
     if speed <= 0.0:
         raise MissingInformation(
@@ -148,9 +163,15 @@ def simulate_job(doc, samples=256, max_events=200):
             start[axis] = height - fixed - float(cmd["zero_offset_mm"])
     target = {a: float(c["achieved_stroke_mm"]) for a, c in by_axis.items()}
 
+    if fault_axis is not None and int(fault_axis) not in by_axis:
+        raise MissingInformation(
+            "이상을 낼 축 %r 이 이 job 에 없다 (0..%d)" % (fault_axis, len(by_axis) - 1)
+        )
+
     travel = {a: abs(target[a] - start[a]) for a in by_axis}
     max_travel = max(travel.values()) if travel else 0.0
-    seconds = max_travel / speed
+    durations = {a: move_duration(travel[a], speed, accel) for a in by_axis}
+    seconds = max(durations.values()) if durations else 0.0
 
     events = []
 
@@ -179,13 +200,19 @@ def simulate_job(doc, samples=256, max_events=200):
                 if a is not None and b is not None:
                     pairs.append((a, b))
 
-    def pose_at(t):
+    def pose_at(t, moving=None):
+        """시각 t 의 축 위치. `moving` 이 주어지면 그 축만 움직인다."""
         out = {}
         for axis in by_axis:
-            span = travel[axis] / speed if speed > 0 else 0.0
-            frac = 1.0 if span <= 0 else min(1.0, t / span)
-            out[axis] = start[axis] + (target[axis] - start[axis]) * frac
+            if moving is not None and axis not in moving:
+                out[axis] = _frozen[axis]
+                continue
+            gone = position_at(t, travel[axis], speed, accel)
+            direction = 1.0 if target[axis] >= start[axis] else -1.0
+            out[axis] = start[axis] + direction * gone
         return out
+
+    _frozen = {}
 
     def max_delta(pose):
         worst, who = 0.0, None
@@ -196,6 +223,46 @@ def simulate_job(doc, samples=256, max_events=200):
         return worst, who
 
     endpoint_max = max(max_delta(pose_at(0.0))[0], max_delta(pose_at(seconds))[0])
+
+    # ── 이상 거동 ──────────────────────────────────────
+    stopped_at = None
+    reached = True
+    final_strokes = dict(target)
+    if fault_axis is not None:
+        axis = int(fault_axis)
+        at = float(fault_at_s if fault_at_s is not None else seconds / 2.0)
+        at = max(0.0, min(seconds, at))
+        stopped_at = at
+        frozen_pose = pose_at(at)
+        note(
+            "axis_fault",
+            at,
+            "축 %d 이상 — 문서의 fault_response=%s 를 따른다" % (axis, fault_response),
+        )
+        if fault_response == "stop_all":
+            final_strokes = dict(frozen_pose)
+            reached = False
+        elif fault_response == "hold_faulted_continue_others":
+            final_strokes = dict(target)
+            final_strokes[axis] = frozen_pose[axis]
+            reached = False
+            note(
+                "fault_continue",
+                at,
+                "축 %d 만 %.1f mm 에 남고 나머지는 목표까지 간다 — 판이 기운다"
+                % (axis, frozen_pose[axis]),
+            )
+        else:  # continue_all
+            note("fault_ignored", at, "이상을 무시하고 전 축이 목표까지 간다")
+
+    stopped_max = max_delta(final_strokes)[0]
+    if stopped_at is not None and stopped_max > limit_mm:
+        note(
+            "stopped_pose_over",
+            stopped_at,
+            "멈춘 자세의 이웃 단차 %.1f mm 가 한계 %.1f mm 를 넘는다"
+            % (stopped_max, limit_mm),
+        )
 
     path_max, reported = 0.0, set()
     steps = max(1, int(samples))
@@ -221,7 +288,9 @@ def simulate_job(doc, samples=256, max_events=200):
                     "축 %d·%d 기울기 %.1f도 (한계 %.1f)" % (who[0], who[1], tilt, tilt_limit),
                 )
 
-    final = {a: fixed + float(by_axis[a]["zero_offset_mm"]) + target[a] for a in by_axis}
+    final = {
+        a: fixed + float(by_axis[a]["zero_offset_mm"]) + final_strokes[a] for a in by_axis
+    }
 
     return SimResult(
         ok=not events,
@@ -233,4 +302,8 @@ def simulate_job(doc, samples=256, max_events=200):
         final_pin_top_mm=final,
         events=events,
         unspecified=list(UNSPECIFIED),
+        fault_response=fault_response,
+        stopped_at_s=stopped_at,
+        reached_target=reached,
+        stopped_max_neighbor_mm=stopped_max,
     )

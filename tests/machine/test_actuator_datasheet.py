@@ -79,13 +79,19 @@ def test_zero_is_rejected_when_the_field_is_present(tmp_path):
 
 
 def test_move_time_comes_from_the_longest_travel():
-    """전 축이 동시에 움직이므로 가장 먼 축이 시간을 정한다."""
+    """전 축이 동시에 움직이므로 가장 먼 축이 시간을 정한다.
+
+    사다리꼴 구간에서는 `T = d/v + v/a` 다 — 가감속이 더하는 시간은 거리와
+    무관하게 `v/a` 하나다(여기서는 0.5 s).
+    """
     spec = amv1()
     job = build_job([31.5] * 35 + [231.5], spec)     # 한 축만 200 mm
     mv = job.checks.move
     assert mv.max_travel_mm == pytest.approx(200.0)
     assert mv.speed_mm_s == pytest.approx(20.0)
-    assert mv.seconds == pytest.approx(10.0)
+    assert mv.constant_velocity_s == pytest.approx(10.0)
+    assert mv.seconds == pytest.approx(10.0 + 20.0 / mv.accel_mm_s2)
+    assert mv.seconds == pytest.approx(10.5)
     assert mv.slowest_axis == 35
 
 

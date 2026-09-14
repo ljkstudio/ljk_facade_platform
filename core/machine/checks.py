@@ -103,6 +103,10 @@ class MoveCheck:
     speed_mm_s: float = 0.0
     seconds: float = 0.0
     slowest_axis: Optional[int] = None
+    #: 가속도 (mm/s²). 0 이면 모름 — `seconds` 는 등속 가정의 **아래 어림**이다.
+    accel_mm_s2: float = 0.0
+    #: 가감속을 무시했을 때의 시간. 비교용.
+    constant_velocity_s: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -180,12 +184,17 @@ class CheckReport:
                 % (q.step_mm, q.max_abs_err_mm, q.rms_err_mm, q.worst_axis),
                 "오차예산  위치정밀도 ±%.4f mm — 지배하는 쪽: %s"
                 % (q.position_accuracy_mm, q.dominant),
-                "이송시간  최장 %.1f mm / %.1f mm/s = %.1f s (축 %s)"
+                "이송시간  최장 %.1f mm, %.1f s (축 %s) — %s"
                 % (
                     self.move.max_travel_mm,
-                    self.move.speed_mm_s,
                     self.move.seconds,
                     self.move.slowest_axis,
+                    (
+                        "가감속 %.0f mm/s² 반영, 등속 추정 %.1f s"
+                        % (self.move.accel_mm_s2, self.move.constant_velocity_s)
+                    )
+                    if self.move.accel_mm_s2 > 0
+                    else "가감속 미상 — 등속 가정이라 실제는 더 길다",
                 )
                 if self.move.speed_mm_s > 0
                 else "이송시간  속도 제원이 없어 못 잰다",
@@ -404,22 +413,29 @@ def check_transition(
     )
 
 
-def check_move(commands, speed_mm_s, from_strokes=None):
-    """직전 자세에서 목표까지, 가장 먼 축이 정하는 시간.
+def check_move(commands, speed_mm_s, from_strokes=None, accel_mm_s2=0.0):
+    """직전 자세에서 목표까지, **가장 오래 걸리는 축**이 정하는 시간.
 
-    `from_strokes` 는 축 → 출발 스트로크 (mm). 없으면 수축(0)에서 출발한다.
+    가감속이 있으면 가장 먼 축이 곧 가장 느린 축이다(같은 프로파일이므로
+    거리에 대해 시간이 단조). 그래도 시간으로 고르는 편이 안전하다 — 축마다
+    다른 프로파일을 쓰게 되면 거리 순서와 시간 순서가 갈린다.
     """
-    worst, worst_axis = 0.0, None
+    from core.machine.profile import move_duration
+
+    worst_travel, worst_axis, worst_seconds = 0.0, None, 0.0
     for c in commands:
         start = 0.0 if from_strokes is None else float(from_strokes.get(c.axis, 0.0))
         travel = abs(c.achieved_stroke_mm - start)
-        if travel > worst:
-            worst, worst_axis = travel, c.axis
+        seconds = move_duration(travel, speed_mm_s, accel_mm_s2)
+        if seconds > worst_seconds or (seconds == worst_seconds and travel > worst_travel):
+            worst_travel, worst_axis, worst_seconds = travel, c.axis, seconds
     return MoveCheck(
-        max_travel_mm=worst,
+        max_travel_mm=worst_travel,
         speed_mm_s=speed_mm_s,
-        seconds=(worst / speed_mm_s) if speed_mm_s > 0 else 0.0,
+        seconds=worst_seconds,
         slowest_axis=worst_axis,
+        accel_mm_s2=accel_mm_s2,
+        constant_velocity_s=(worst_travel / speed_mm_s) if speed_mm_s > 0 else 0.0,
     )
 
 
@@ -471,7 +487,12 @@ def run_checks(commands, bed, from_strokes=None):
         quantization=check_quantization(
             commands, bed.actuator.mm_per_step, bed.actuator.position_accuracy_mm
         ),
-        move=check_move(commands, bed.actuator.effective_speed_mm_s, from_strokes),
+        move=check_move(
+            commands,
+            bed.actuator.effective_speed_mm_s,
+            from_strokes,
+            bed.motion.accel_mm_s2,
+        ),
         transition=(
             None
             if from_strokes is None
