@@ -71,3 +71,8 @@ plugin/fixtures/_baseline/
 unfold/tests/rhino/_*_log.txt
 unfold/tests/rhino/_profile_cfg.txt
 unfold/grasshopper/_*_log.txt
+
+# 참고 자료 중 저장소에 넣지 않는 것 (용량·일회성)
+image/*.mp4
+image/스크린샷*.png
+image/Screenshot*.png
