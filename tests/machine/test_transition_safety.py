@@ -145,3 +145,48 @@ def test_serpentine_bed_pairs_differ_from_the_default():
     bed_map = [_bed_cell_axis(b)((ix, 1)) for ix in range(6)]
     default = [_default_cell_axis(6, 6)((ix, 1)) for ix in range(6)]
     assert bed_map != default
+
+
+def test_the_transition_check_uses_the_bed_axis_map_not_a_hand_rolled_one():
+    """J-020 TRAP — 새 검사가 축 매핑을 `iy*nx+ix` 로 손계산하고 있었다.
+
+    고친 뒤에도 **아무 테스트도 그 고침을 지키지 않았다**(과거 결함 되살리기
+    실측: `build_checks` 가 넘기는 `axis_of_cell` 을 `None` 으로 되돌려도 459개
+    중 0개 실패). 전이 테스트가 전부 기본 베드(row_major·x0y0)를 써서 두 매핑이
+    우연히 같았기 때문이다 — 돌연변이에서 살아남던 것과 같은 뿌리다.
+
+    **두 매핑이 다른 답을 낸다는 것까지 단언해야** 걸린다.
+    """
+    import dataclasses
+
+    from core.machine.checks import _bed_cell_axis, check_transition
+    from core.machine.job import build_job
+    from core.machine.poses import home_pose
+    from core.machine.spec import DEFAULT_BED_SPEC_PATH, load_bed_spec
+
+    zig = dataclasses.replace(
+        load_bed_spec(DEFAULT_BED_SPEC_PATH), axis_order="serpentine"
+    )
+    # **전 격자가 한 방향으로 매끈하게 기운 자세**여야 한다. 시나리오를 세 번
+    # 고쳐서 여기까지 왔고, 실패한 둘이 전부 같은 이유였다:
+    #   ⑴ 한 줄만 통째로 올림 → 지그재그가 그 줄의 축 순서만 뒤집어 값은 그대로
+    #   ⑵ 두 줄만 기울임 → 안 건드린 셋째 줄과의 단차(350)가 지배해 매핑과 무관
+    # 매끈한 경사에서는 줄 하나가 뒤집히는 순간 없던 절벽이 생긴다(100 → 350).
+    heights = [
+        h + 50.0 * (k % 6) + 100.0 * (k // 6) for k, h in enumerate(home_pose(zig))
+    ]
+
+    job = build_job(heights, zig, from_pose=home_pose(zig), created_at="x")
+    strokes = {c.axis: c.achieved_stroke_mm for c in job.commands}
+    start = {a: 0.0 for a in strokes}
+    args = (start, strokes, zig.nx, zig.ny, zig.spacing_mm, zig.max_neighbor_delta_mm)
+
+    right = check_transition(*args, axis_of_cell=_bed_cell_axis(zig))
+    wrong = check_transition(*args)  # 기본 row_major 로 떨어진다
+
+    assert job.checks.transition.path_max_delta_mm == pytest.approx(
+        right.path_max_delta_mm
+    ), "job 이 베드의 축 매핑을 안 쓰고 있다"
+    assert right.path_max_delta_mm != pytest.approx(wrong.path_max_delta_mm), (
+        "두 매핑이 같은 답을 내면 이 시나리오가 분기를 안 건드린 것이다"
+    )
