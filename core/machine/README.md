@@ -19,6 +19,7 @@ python -m core.machine --heights plugin/fixtures/T3_hemisphere.json --panel T3
 python -m core.machine --heights heights.json --out build/jobs --clamp
 python -m core.machine --heights heights.json --receive 200    # 받는 자세 + 성형 자세 두 벌
 python -m core.machine --verify build/jobs/*.json              # 파일이 깨졌는지 파일만 보고
+python -m core.machine --simulate build/jobs/*.json            # 문서만 읽고 돌려 본다
 ```
 
 베드가 생긴 날:
@@ -53,6 +54,7 @@ POST /api/geometry/fabricability  상류 게이트 — 이 곡면을 이 베드�
 | `export.py` | `job.json` · `job.csv` |
 | `poses.py` | 받는 자세·수축 자세·전이. 공정 순서 두 벌을 만든다 |
 | `validate.py` | job 문서 자기검증 (구조·산술·지문) |
+| `simulator.py` | 참조 소비자 — 문서만 읽고 36축을 돌려 본다 |
 | `commissioning.py` | 배선 확인 절차와 영점 측정지 |
 | `cli.py` | `python -m core.machine` |
 

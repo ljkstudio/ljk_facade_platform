@@ -143,3 +143,35 @@ def test_a_truncated_csv_is_caught():
     text = job_to_csv(job)
     short = "\n".join(text.splitlines()[:10]) + "\n"
     assert validate_csv_against_document(json.loads(job_to_json(job)), short)
+
+
+def test_steps_are_checked_against_full_precision_not_the_rounded_row():
+    """행의 `stroke_mm` 은 4자리로 줄여 저장된다 — 그것으로 재계산하면 1 스텝이 어긋난다.
+
+    실측으로 걸렸던 경우: 문서 7248 vs 반올림 기반 재계산 7247. 기준은
+    `pin_heights` 와 `calibration` 의 원래 정밀도 값이어야 한다.
+    """
+    import random
+
+    rng = random.Random(7)
+    b = bed()
+    lo = b.actuator.fixed_rise_mm
+    heights = [lo + rng.uniform(0.0, 380.0) for _ in range(36)]
+    d = doc(heights=heights)
+
+    # 이 job 에는 반올림 기준으로 재계산하면 어긋나는 축이 실제로 있다.
+    step = b.actuator.mm_per_step
+    naive_mismatch = [
+        row["axis"]
+        for row in d["commands"]
+        if row["steps"] != int(round(float(row["stroke_mm"]) / step))
+    ]
+    assert naive_mismatch, "이 시드에서는 반올림 경계 사례가 안 나온다"
+    assert validate_job_document(d) == []
+
+
+def test_a_clamped_job_validates_too():
+    b = bed()
+    tall = [b.actuator.fixed_rise_mm + b.actuator.stroke_max_mm + 50.0] * 36
+    d = doc(heights=tall, clamp=True)
+    assert validate_job_document(d) == []

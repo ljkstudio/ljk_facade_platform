@@ -141,9 +141,36 @@ def validate_job_document(doc):
             )
 
     # ── 산술 ───────────────────────────────────────────
+    # **반올림된 칸으로 다시 계산하지 않는다.** 명령 행의 `stroke_mm` 은 4자리로
+    # 줄여 저장되므로 `round(stroke_mm / step)` 이 원래 `steps` 와 1 차이가 날 수
+    # 있다(실측: 문서 7248 vs 재계산 7247). 기준은 **원래 정밀도가 남아 있는 곳**
+    # 이어야 한다 — `pin_heights` 배열과 `calibration.zero_offset_mm`.
     step = bed.actuator.mm_per_step
     fixed = bed.actuator.fixed_rise_mm
     smax = bed.actuator.stroke_max_mm
+    clamped_job = bool(doc["clamp"])
+    cal_offsets = {}
+    for key, value in (doc["calibration"].get("zero_offset_mm") or {}).items():
+        try:
+            cal_offsets[int(key)] = float(value)
+        except (TypeError, ValueError):
+            problems.append("보정표의 축 번호나 값을 못 읽는다: %r" % (key,))
+
+    def _expected_stroke(axis):
+        """축의 정확한 스트로크. 문서의 원래 정밀도 값만 쓴다."""
+        ix, iy = cell_of(axis, bed.nx, bed.ny, bed.axis_order, bed.origin_corner)
+        try:
+            index = _grid_index(ix, iy, bed.nx, bed.ny, doc["grid_order"])
+        except AddressingError:
+            return None
+        if not (0 <= index < len(doc["pin_heights"])):
+            return None
+        height = _num(doc["pin_heights"][index])
+        if height is None:
+            return None
+        raw = height - fixed - cal_offsets.get(axis, 0.0)
+        return max(0.0, min(smax, raw)) if clamped_job else raw
+
     for row in commands:
         axis = row.get("axis")
         height = _num(row.get("pin_height_mm"))
@@ -164,11 +191,21 @@ def validate_job_document(doc):
             )
         if abs(steps * step - achieved) > _TOL_MM:
             problems.append("축 %r: steps 와 achieved_stroke_mm 이 안 맞는다" % (axis,))
-        if abs(steps - round(stroke / step)) > 0:
-            problems.append(
-                "축 %r: steps 가 stroke_mm 의 반올림이 아니다 (문서 %d, 계산 %d)"
-                % (axis, steps, int(round(stroke / step)))
-            )
+
+        exact = _expected_stroke(axis) if isinstance(axis, int) else None
+        if exact is None:
+            problems.append("축 %r: pin_heights 에서 이 축의 입력을 못 찾는다" % (axis,))
+        else:
+            if abs(stroke - exact) > _TOL_MM:
+                problems.append(
+                    "축 %r: 스트로크가 입력과 안 맞는다 (행 %.4f, 입력에서 계산 %.4f)"
+                    % (axis, stroke, exact)
+                )
+            if steps != int(round(exact / step)):
+                problems.append(
+                    "축 %r: steps 가 입력에서 계산한 값과 다르다 (문서 %d, 계산 %d)"
+                    % (axis, steps, int(round(exact / step)))
+                )
         if abs(top - (fixed + offset + achieved)) > _TOL_MM:
             problems.append("축 %r: achieved_pin_height_mm 이 사슬과 안 맞는다" % (axis,))
         if not row.get("clamped") and not (-_TOL_MM <= stroke <= smax + _TOL_MM):
@@ -189,6 +226,13 @@ def validate_job_document(doc):
             )
 
     return problems
+
+
+def _grid_index(ix, iy, nx, ny, grid_order):
+    """격자 셀을 입력 배열의 자리로. `job.build_job` 과 같은 규칙이다."""
+    from core.machine.addressing import axis_of
+
+    return axis_of(ix, iy, nx, ny, grid_order, "x0y0")
 
 
 def _bed_input(block):

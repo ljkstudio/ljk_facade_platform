@@ -27,6 +27,7 @@ from core.machine.export import jobs_to_csv, write_job
 from core.machine.job import DEFAULT_GRID_ORDER, build_job
 from core.machine.poses import PoseError, build_sequence
 from core.machine.spec import DEFAULT_BED_SPEC_PATH, load_bed_spec
+from core.machine.simulator import UNSPECIFIED, MissingInformation, simulate_job
 from core.machine.validate import validate_job_file
 
 
@@ -64,6 +65,12 @@ def main(argv=None):
     ap.add_argument("--measured-at", default="", help="--ingest 와 함께. 측정 날짜")
     ap.add_argument("--method", default="", help="--ingest 와 함께. 측정 방법")
     ap.add_argument(
+        "--simulate",
+        nargs="+",
+        metavar="JOB.JSON",
+        help="job 문서만 읽고 36축을 돌려 본다 (참조 소비자)",
+    )
+    ap.add_argument(
         "--verify",
         nargs="+",
         metavar="JOB.JSON",
@@ -84,6 +91,29 @@ def main(argv=None):
         help="받는 자세를 앞에 붙여 두 벌로 낸다. 값을 생략하면 중간 스트로크",
     )
     args = ap.parse_args(argv)
+
+    if args.simulate:
+        bad = 0
+        for path in args.simulate:
+            with open(path, encoding="utf-8") as f:
+                doc = json.load(f)
+            try:
+                result = simulate_job(doc)
+            except MissingInformation as exc:
+                bad += 1
+                print("[STOP] %s" % path)
+                print("       %s" % exc)
+                continue
+            print("%s %s" % ("[OK]  " if result.ok else "[FAIL]", path))
+            for line in result.summary().splitlines():
+                print("       %s" % line)
+            if not result.ok:
+                bad += 1
+        print("")
+        print("계약이 아직 말하지 않는 것:")
+        for item in UNSPECIFIED:
+            print("  - %s" % item)
+        return 1 if bad else 0
 
     if args.verify:
         bad = 0
