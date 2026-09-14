@@ -49,7 +49,7 @@ POST /api/geometry/fabricability  상류 게이트 — 이 곡면을 이 베드�
 | 파일 | 하는 일 |
 |---|---|
 | `spec.py` | 베드·액추에이터 제원. **모든 필드가 출처를 단다** |
-| `hardware/amv1_bed.json` | AMv1 6×6 베드. 지금은 13개 중 10개가 `assumed` |
+| `hardware/amv1_bed.json` | AMv1 6×6 베드. **개수는 아래 생성 표가 말한다** |
 | `addressing.py` | 격자 (ix, iy) ↔ 축 번호. 순서 3가지 × 원점 모서리 4가지 |
 | `calibration.py` | 축별 영점 오차표 |
 | `job.py` | 변환과 job 생성 |
@@ -60,6 +60,7 @@ POST /api/geometry/fabricability  상류 게이트 — 이 곡면을 이 베드�
 | `simulator.py` | 참조 소비자 — 문서만 읽고 36축을 돌려 본다 |
 | `result.py` | 완료 보고 `amv1.moldresult/1` 과 명령·실제 대조 |
 | `commissioning.py` | 배선 확인 절차와 영점 측정지 |
+| `runstate.py` | **기계가 지금 어디 있는가** — 한 벌을 받아도 되는지 판단한다 |
 | `homing.py` | 원점 복귀 절차 — 스펙에서 나온다 |
 | `profile.py` | 사다리꼴 이동 프로파일 |
 | `cli.py` | `python -m core.machine` |
