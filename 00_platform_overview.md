@@ -183,6 +183,7 @@ ljk_facade_platform/                  # repo root
 | `core/survey` | 측량 데이터 처리, 역설계, 정합성 | shared, geometry, numpy |
 | `core/ifc` | IFC 변환, 디지털 에셋 관리 | shared, geometry, fabrication, ifcopenshell |
 | `core/management` | 발주, 제작, 운반, 현장 운영 | shared (외부 DB?) |
+| **`core/machine`** ★ | **핀 높이 → 액추에이터 스트로크·스텝, 장비 스펙·영점보정·한계검사·job 산출** | **(외부 없음 — 라이노 비의존)** |
 | **`api/server`** ★ | **REST API 서버 (Track 1/2 contract)** | **core 전체, FastAPI, Pydantic** |
 | **`api/schemas`** ★ | **REST 요청/응답 모델 (Pydantic)** | **(외부 없음 — 순수 데이터 정의)** |
 | `api/ai_assistant` | AI API 호출 wrapper (Claude/ChatGPT) | shared, anthropic, openai |
@@ -340,6 +341,7 @@ Claude / ChatGPT / 자체 에이전트
 | 04 | `04_core_survey.md` (total_station + scan_registration) | 대기 |
 | 05 | `05_core_ifc.md` | 대기 |
 | 06 | `06_core_management.md` | 대기 |
+| 07 | `core/machine/README.md` (핀 높이 → 축 명령, M4) | ✅ 진행 |
 
 ### UI/API 트랙 (Track 1/2 백본) ★
 
@@ -374,5 +376,10 @@ Claude / ChatGPT / 자체 에이전트
 [Phase 1.2~1.3]
   ├─ 10 api_rest_server (FastAPI in Rhino plugin)
   └─ 12 dashboard_v1 (첫 화면들)
+
+[M4 · 실물로 가는 경로]
+  ├─ core/machine ✅ 핀 높이 → 축 명령 (job.json/csv, /api/machine)
+  ├─ 실측 대기: fixed_rise_mm, 스트로크, 리드, 배선 순서 → hardware/amv1_bed.json
+  └─ 막힌 것: 성형력·토크 (소재 물성 실측 전에는 안 한다 — J-014 DECISION-05)
 ```
 
