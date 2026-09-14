@@ -69,6 +69,7 @@ if REPO not in sys.path:
 
 from core.machine.addressing import AXIS_ORDERS, ORIGIN_CORNERS  # noqa: E402
 from core.machine.spec import (  # noqa: E402
+    AFTER_FAULT_POLICIES,
     FAULT_RESPONSES,
     FRONT_JOINTS,
     HOMING_ORDERS,
@@ -96,6 +97,8 @@ MUTANTS = (
      "이상 시 나머지 축을 계속 보낸다 — 안전 분기"),
     ("fault_ignore", "motion.fault_response", "continue_all",
      "이상을 무시한다 — 안전 분기"),
+    ("trust_stopped", "motion.after_fault", "trust_stopped_pose",
+     "이상 정지 뒤 멈춘 자세를 믿는다 — 안전 분기"),
     ("homing_rows", "motion.homing_order", "row_by_row",
      "원점 복귀를 행 단위로 — 절차 분기"),
     ("homing_one", "motion.homing_order", "one_at_a_time",
@@ -159,6 +162,7 @@ MUTANTS = (
 #: 결과가 **멀쩡해 보이면서** 틀린다(거울상 패널, 이상 무시).
 BRANCH_FIELDS = (
     "motion.fault_response",
+    "motion.after_fault",
     "motion.homing_order",
     "axis_order",
     "origin_corner",
@@ -170,6 +174,7 @@ BRANCH_FIELDS = (
 #: 아무 시나리오도 그 갈래를 안 지난다는 뜻이고, 거기 버그가 있으면 조용히 통과한다.
 ENUM_VALUES = {
     "motion.fault_response": FAULT_RESPONSES,
+    "motion.after_fault": AFTER_FAULT_POLICIES,
     "motion.homing_order": HOMING_ORDERS,
     "axis_order": AXIS_ORDERS,
     "origin_corner": ORIGIN_CORNERS,

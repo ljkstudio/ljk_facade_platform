@@ -39,7 +39,8 @@
     "motion.homing_order": "policy",
     "motion.homing_speed_ratio": "policy",
     "motion.homing_backoff_mm": "assumed",
-    "motion.accel_time_s": "assumed"
+    "motion.accel_time_s": "assumed",
+    "motion.after_fault": "policy"
   },
   "_notes": {
     "nx": "test_panels.3dm 의 Bake 레이어 블록 인스턴스 36기. tools/measure_bed_from_3dm.py 로 재현 가능",
@@ -64,7 +65,8 @@
     "motion.homing_order": "정한 값(policy). 전 축 동시. 리밋 스위치가 축마다 따로 있으므로(견적 0521 'With limit switches x 2') 나눠 돌 이유가 없다. 전원 용량이 모자라면 row_by_row 로 내린다",
     "motion.homing_speed_ratio": "정한 값(policy). 정격의 1/4. 절대값이 아니라 비율로 두어 정격이 바뀌어도 '천천히 간다'는 뜻이 유지되게 했다. 스토퍼를 치는 동작이므로 정격으로 갈 이유가 없다",
     "motion.homing_backoff_mm": "미검증. 리밋 스위치를 친 뒤 되물러나는 거리. 스위치 히스테리시스를 모르므로 2 mm 는 가정이다 — 드라이버 설정을 볼 때 같이 확인할 것",
-    "motion.accel_time_s": "미검증. 정격 속도(20 mm/s)까지 0.5 s → 40 mm/s². 카탈로그에 가감속이 없어 넣은 자리표시다. **가속도를 직접 적지 않고 시간으로 둔 이유**: 정격이 바뀌면 같은 가속도의 뜻이 달라진다. 이 값이 있으면 이동 시간이 등속 추정보다 길게 나온다 — 사이클 타임을 낙관하지 않는 쪽이다"
+    "motion.accel_time_s": "미검증. 정격 속도(20 mm/s)까지 0.5 s → 40 mm/s². 카탈로그에 가감속이 없어 넣은 자리표시다. **가속도를 직접 적지 않고 시간으로 둔 이유**: 정격이 바뀌면 같은 가속도의 뜻이 달라진다. 이 값이 있으면 이동 시간이 등속 추정보다 길게 나온다 — 사이클 타임을 낙관하지 않는 쪽이다",
+    "motion.after_fault": "우리가 정한 것. 이상으로 선 뒤에는 위치를 **잃은 것으로 본다** — 급정지에서 탈조하면 스텝으로 센 위치가 틀리고, 그 자세를 from_pose 로 믿고 다음 벌을 보내면 36축이 각자 틀린 거리를 움직인다(stop_all 이 막은 사고를 다음 명령이 다시 낸다). 발주품 모터는 엔코더 내장 폐루프라 실제로는 위치를 들고 있을 수 있는데, 그것은 제어반이 정지 뒤 엔코더 위치를 보고하느냐에 달렸고 아직 모른다 (docs/need-from-you.md C). 확인되면 trust_stopped_pose 로 명시한다."
   },
   "_provenance": {
     "vendor": "Shenzhen DGR Electric Cylinder Technology Co., Ltd",
@@ -82,6 +84,7 @@
     "homing_speed_ratio": 0.25,
     "homing_backoff_mm": 2.0,
     "homing_order": "all_at_once",
-    "accel_time_s": 0.5
+    "accel_time_s": 0.5,
+    "after_fault": "require_homing"
   }
 }

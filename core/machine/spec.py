@@ -52,6 +52,19 @@ FAULT_RESPONSES = (
 #: 원점 복귀를 어떤 단위로 도는가.
 HOMING_ORDERS = ("all_at_once", "row_by_row", "one_at_a_time")
 
+#: 이상으로 선 뒤에 **위치를 아는가.**
+#: **첫 항목이 기본값이고 가장 보수적이다.** 급정지에서 탈조하면 스텝으로 센
+#: 위치가 틀리고, 그 자세를 `from_pose` 로 믿고 다음 벌을 보내면 36축이 각자
+#: 틀린 거리를 움직인다 — `stop_all` 이 막아 준 사고를 다음 명령이 다시 낸다.
+#:
+#: 발주품 모터는 엔코더 내장 폐루프라 실제로는 위치를 들고 있을 수 있다.
+#: 그것은 **제어반이 정지 뒤 엔코더 위치를 보고하느냐**에 달렸고 아직 모른다
+#: (`docs/need-from-you.md` C). 확인되면 `trust_stopped_pose` 로 명시한다.
+AFTER_FAULT_POLICIES = (
+    "require_homing",       # 위치를 잃은 것으로 본다 — 원점 복귀부터 (기본)
+    "trust_stopped_pose",   # 멈춘 자세를 믿는다 — 폐루프가 확인된 뒤에만
+)
+
 #: 출처를 안 적었을 때 떨어지는 자리.
 UNKNOWN_SOURCE = "assumed"
 
@@ -87,6 +100,7 @@ _MOTION_FIELDS = (
     "homing_speed_ratio",
     "homing_backoff_mm",
     "homing_order",
+    "after_fault",
     "accel_time_s",
 )
 
@@ -162,6 +176,8 @@ class MotionSpec:
     #: 리밋 스위치를 친 뒤 되물러나는 거리 (mm).
     homing_backoff_mm: float = 2.0
     homing_order: str = HOMING_ORDERS[0]
+    #: 이상 정지 뒤 위치를 아는가. 기본은 모르는 것으로 본다.
+    after_fault: str = AFTER_FAULT_POLICIES[0]
     #: 정격 속도까지 걸리는 시간 (s). **가속도를 직접 적지 않는다** —
     #: 정격이 바뀌면 뜻이 흔들린다. 0 이면 모름(등속으로 본다).
     accel_time_s: float = 0.0
@@ -189,6 +205,7 @@ class MotionSpec:
             "homing_speed_mm_s": self.homing_speed_mm_s,
             "homing_backoff_mm": self.homing_backoff_mm,
             "homing_order": self.homing_order,
+            "after_fault": self.after_fault,
             "accel_time_s": self.accel_time_s,
             "accel_mm_s2": self.accel_mm_s2,
         }
@@ -333,6 +350,13 @@ def _motion_from_dict(doc, rated_speed):
             "motion.homing_order=%r (가능: %s)" % (order, ", ".join(HOMING_ORDERS))
         )
 
+    after = str(mdoc.get("after_fault", AFTER_FAULT_POLICIES[0]))
+    if after not in AFTER_FAULT_POLICIES:
+        raise SpecError(
+            "motion.after_fault=%r (가능: %s)"
+            % (after, ", ".join(AFTER_FAULT_POLICIES))
+        )
+
     ratio = mdoc.get("homing_speed_ratio", 0.25)
     try:
         ratio = float(ratio)
@@ -351,6 +375,7 @@ def _motion_from_dict(doc, rated_speed):
         homing_speed_ratio=ratio,
         homing_backoff_mm=backoff if backoff > 0 else 2.0,
         homing_order=order,
+        after_fault=after,
         accel_time_s=accel_time,
         _rated_speed_mm_s=rated_speed,
     )

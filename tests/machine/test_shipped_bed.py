@@ -134,11 +134,11 @@ def test_the_shipped_bed_declares_exactly_this_much_evidence():
     for f in b.spec_fields():
         counts[b.source_of(f)] = counts.get(b.source_of(f), 0) + 1
     assert counts.get("datasheet") == 9
-    assert counts.get("policy") == 3
+    assert counts.get("policy") == 4
     assert counts.get("model") == 4
     assert counts.get("assumed") == 7
     assert counts.get("measured") is None, "베드가 아직 실물로 없다"
-    assert len(b.spec_fields()) == 23
+    assert len(b.spec_fields()) == 24
 
 
 def test_unverified_fields_are_exactly_model_plus_assumed():

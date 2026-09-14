@@ -60,9 +60,20 @@ def _num(value):
     return None if (math.isnan(v) or math.isinf(v)) else v
 
 
-def _fingerprint(block):
+def block_fingerprint(block):
+    # type: (Dict[str, Any]) -> str
+    """문서 안의 한 블록(`bed`·`calibration`)의 지문.
+
+    `BedSpec.fingerprint()` 와 **같은 값이 나와야 한다** — job 문서의 `bed`
+    블록이 곧 `BedSpec.as_dict()` 이기 때문이다. 지문을 두 군데서 따로 계산하기
+    시작하면 두 계산은 반드시 갈라지므로 여기 하나만 둔다.
+    """
     blob = json.dumps(block, sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(blob.encode("utf-8")).hexdigest()[:16]
+
+
+#: 옛 이름. 모듈 안에서만 쓴다.
+_fingerprint = block_fingerprint
 
 
 def recompute_job_hash(doc):
