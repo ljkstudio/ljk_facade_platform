@@ -114,12 +114,14 @@ python -m core.machine --verify job.json
 
 **입력 핀 높이가 `pin_heights` 에 반올림 전 정밀도로 따로 실려 있는 이유가 3번이다.** 명령 행의 `pin_height_mm` 은 4자리로 줄여 쓰므로 그 값으로는 해시가 안 맞는다.
 
+**산술 검증의 기준은 행이 아니라 입력이다.** 명령 행의 `stroke_mm` 도 4자리로 저장되므로 그것으로 `steps` 를 재계산하면 반올림 경계에서 1 어긋난다(§7-1). `pin_heights` 와 `calibration.zero_offset_mm` 에서 다시 계산한다.
+
 실측: 명령 한 행의 `steps` 를 2 늘렸더니 두 줄로 걸렸다.
 
 ```
-[FAIL] T2_form_4bc36736dca2fcc7.json
+[FAIL] T1_3ae3857cdbcd43e6.json
        축 5: steps 와 achieved_stroke_mm 이 안 맞는다
-       축 5: steps 가 stroke_mm 의 반올림이 아니다 (문서 53922, 계산 53920)
+       축 5: steps 가 입력에서 계산한 값과 다르다 (문서 53922, 계산 53920)
 ```
 
 ## 7. `release` 를 믿지 말 것 — 지금은 항상 `false` 다
