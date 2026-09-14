@@ -79,8 +79,16 @@
 ## 지금 무엇이 `release` 를 막고 있나
 
 ```
-release = 스펙이 전부 measured·datasheet  AND  영점 보정을 쟀다  AND  검사 위반 0
-             ↑ B1~B3, B5 (13개 중 13개 미검증)      ↑ B6            ↑ 곡면마다 다름
+release = 스펙이 전부 measured·datasheet·policy  AND  영점 보정을 쟀다  AND  검사 위반 0
+             ↑ B1~B3, B5                              ↑ B6             ↑ 곡면마다 다름
 ```
 
-셋 다 안 서 있다. **B1 은 해소됐다** — 18개 중 9개가 `datasheet` 가 됐고 5개만 `assumed` 로 남았다. 다음으로 싼 걸음은 **실물 실측 둘**(`fixed_rise_mm` 수축 전장, 드라이버 마이크로스텝)이고, 둘 다 사무실에 물건이 있으면 오늘 끝난다.
+셋 다 안 서 있다. **B1 은 해소됐다** — 벤더 문서로 9개 필드가 `datasheet` 가 됐다.
+
+**미검증이 몇 개인지는 여기 적지 않는다.** 손으로 적은 개수는 측정이 들어와도
+아무도 안 고치고, 틀린 문서는 없는 문서보다 나쁘다. 지금 수는 두 곳에서 나온다:
+
+- 생성되는 표 — [`core/machine/README.md`](../core/machine/README.md) 의 `spec-table` 구간
+- 코드 — `load_bed_spec(...).unverified_fields()`
+
+다음으로 싼 걸음은 [`need-from-you.md`](need-from-you.md) 의 **A 표 세 줄**이다.
