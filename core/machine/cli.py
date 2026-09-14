@@ -24,6 +24,7 @@ from core.machine.commissioning import (
     zero_sheet,
 )
 from core.machine.export import jobs_to_csv, write_job
+from core.machine.homing import HomingError, homing_plan
 from core.machine.job import DEFAULT_GRID_ORDER, build_job
 from core.machine.poses import PoseError, build_sequence
 from core.machine.spec import DEFAULT_BED_SPEC_PATH, load_bed_spec
@@ -59,8 +60,8 @@ def main(argv=None):
     ap.add_argument("--heights", help="핀 높이 JSON")
     ap.add_argument(
         "--commission",
-        choices=("probe", "sheet"),
-        help="배선 확인 절차(probe) 또는 영점 측정지(sheet) 를 낸다",
+        choices=("probe", "sheet", "homing"),
+        help="배선 확인(probe) · 영점 측정지(sheet) · 원점 복귀 절차(homing)",
     )
     ap.add_argument("--ingest", metavar="SHEET.CSV", help="채워진 영점 측정지를 보정표로")
     ap.add_argument("--measured-at", default="", help="--ingest 와 함께. 측정 날짜")
@@ -178,6 +179,12 @@ def main(argv=None):
         bed = load_bed_spec(args.spec)
         if args.commission == "sheet":
             sys.stdout.write(zero_sheet(bed))
+            return 0
+        if args.commission == "homing":
+            try:
+                print(homing_plan(bed).summary())
+            except HomingError as exc:
+                raise SystemExit(str(exc))
             return 0
         try:
             steps = probe_plan(bed)

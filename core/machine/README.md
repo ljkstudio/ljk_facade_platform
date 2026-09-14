@@ -27,6 +27,7 @@ python -m core.machine --reconcile job.json result.json        # 시킨 대로 �
 베드가 생긴 날:
 
 ```bash
+python -m core.machine --commission homing        # 원점 복귀 절차 (최악 80.8 s)
 python -m core.machine --commission probe          # 배선 확인 두 번
 python -m core.machine --commission sheet > zero.csv
 #   전 축을 수축으로 보내고 핀 상단을 재어 measured 열을 채운 뒤
@@ -59,6 +60,8 @@ POST /api/geometry/fabricability  상류 게이트 — 이 곡면을 이 베드�
 | `simulator.py` | 참조 소비자 — 문서만 읽고 36축을 돌려 본다 |
 | `result.py` | 완료 보고 `amv1.moldresult/1` 과 명령·실제 대조 |
 | `commissioning.py` | 배선 확인 절차와 영점 측정지 |
+| `homing.py` | 원점 복귀 절차 — 스펙에서 나온다 |
+| `profile.py` | 사다리꼴 이동 프로파일 |
 | `cli.py` | `python -m core.machine` |
 
 ## 알아야 막지 않는 것 다섯
