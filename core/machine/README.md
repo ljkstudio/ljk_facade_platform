@@ -18,6 +18,16 @@ achieved[i]   = steps[i] * mm_per_step
 python -m core.machine --heights plugin/fixtures/T3_hemisphere.json --panel T3
 python -m core.machine --heights heights.json --out build/jobs --clamp
 python -m core.machine --heights heights.json --receive 200    # 받는 자세 + 성형 자세 두 벌
+python -m core.machine --verify build/jobs/*.json              # 파일이 깨졌는지 파일만 보고
+```
+
+베드가 생긴 날:
+
+```bash
+python -m core.machine --commission probe          # 배선 확인 두 번
+python -m core.machine --commission sheet > zero.csv
+#   전 축을 수축으로 보내고 핀 상단을 재어 measured 열을 채운 뒤
+python -m core.machine --ingest zero.csv --measured-at 2026-09-14 --method "dial gauge" --out cal
 ```
 
 REST 로 같은 것:
@@ -42,6 +52,8 @@ POST /api/geometry/fabricability  상류 게이트 — 이 곡면을 이 베드�
 | `checks.py` | 검사 넷 — 전부 여유(margin)로 답한다 |
 | `export.py` | `job.json` · `job.csv` |
 | `poses.py` | 받는 자세·수축 자세·전이. 공정 순서 두 벌을 만든다 |
+| `validate.py` | job 문서 자기검증 (구조·산술·지문) |
+| `commissioning.py` | 배선 확인 절차와 영점 측정지 |
 | `cli.py` | `python -m core.machine` |
 
 ## 알아야 막지 않는 것 다섯
@@ -116,4 +128,5 @@ python adaptive_mold/tools/measure_bed_from_3dm.py
 
 측정이 들어오면 JSON 만 고치면 된다. 코드는 그대로다.
 
-자세한 근거와 기각한 대안은 [`J-018`](../../docs/journal/J-018-M4-machine-job.md).
+제어반 쪽에 넘기는 형식 명세는 [`docs/job-format-v1.md`](../../docs/job-format-v1.md).
+자세한 근거와 기각한 대안은 [`J-018`](../../docs/journal/J-018-M4-machine-job.md) · [`J-019`](../../docs/journal/J-019-M4-datasheet-and-gate.md).

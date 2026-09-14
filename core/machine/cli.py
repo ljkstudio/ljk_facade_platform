@@ -12,9 +12,17 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 
-from core.machine.calibration import load_calibration
+from core.machine.addressing import describe
+from core.machine.calibration import load_calibration, save_calibration
+from core.machine.commissioning import (
+    CommissioningError,
+    calibration_from_sheet,
+    probe_plan,
+    zero_sheet,
+)
 from core.machine.export import jobs_to_csv, write_job
 from core.machine.job import DEFAULT_GRID_ORDER, build_job
 from core.machine.poses import PoseError, build_sequence
@@ -47,6 +55,14 @@ def main(argv=None):
 
     ap = argparse.ArgumentParser(prog="core.machine", description="핀 높이 → 축 명령")
     ap.add_argument("--heights", help="핀 높이 JSON")
+    ap.add_argument(
+        "--commission",
+        choices=("probe", "sheet"),
+        help="배선 확인 절차(probe) 또는 영점 측정지(sheet) 를 낸다",
+    )
+    ap.add_argument("--ingest", metavar="SHEET.CSV", help="채워진 영점 측정지를 보정표로")
+    ap.add_argument("--measured-at", default="", help="--ingest 와 함께. 측정 날짜")
+    ap.add_argument("--method", default="", help="--ingest 와 함께. 측정 방법")
     ap.add_argument(
         "--verify",
         nargs="+",
@@ -82,8 +98,44 @@ def main(argv=None):
                 print("[PASS] %s" % path)
         return 1 if bad else 0
 
+    if args.commission:
+        bed = load_bed_spec(args.spec)
+        if args.commission == "sheet":
+            sys.stdout.write(zero_sheet(bed))
+            return 0
+        try:
+            steps = probe_plan(bed)
+        except CommissioningError as exc:
+            raise SystemExit(str(exc))
+        print("배선 확인 — %s" % describe(bed.nx, bed.ny, bed.axis_order, bed.origin_corner))
+        for i, step in enumerate(steps, 1):
+            print("")
+            print("%d. %s" % (i, step.instruction))
+            print("   job %s (축 %d 만 움직인다)" % (step.job.job_hash, step.axis))
+        return 0
+
+    if args.ingest:
+        bed = load_bed_spec(args.spec)
+        with open(args.ingest, encoding="utf-8") as f:
+            text = f.read()
+        try:
+            result = calibration_from_sheet(
+                bed, text, measured_at=args.measured_at, method=args.method
+            )
+        except CommissioningError as exc:
+            raise SystemExit(str(exc))
+        for w in result.warnings:
+            print("[경고] %s" % w)
+        out = args.out or "."
+        path = os.path.join(out, "calibration_%s.json" % bed.fingerprint())
+        if not os.path.isdir(out):
+            os.makedirs(out)
+        save_calibration(result.calibration, path)
+        print("wrote %s (축 %d개)" % (path, len(result.calibration.zero_offset_mm)))
+        return 0
+
     if not args.heights:
-        ap.error("--heights 나 --verify 중 하나는 필요하다")
+        ap.error("--heights, --verify, --commission, --ingest 중 하나는 필요하다")
 
     bed = load_bed_spec(args.spec)
     cal = load_calibration(args.calibration) if args.calibration else None
