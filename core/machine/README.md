@@ -141,5 +141,6 @@ python adaptive_mold/tools/measure_bed_from_3dm.py
 
 측정이 들어오면 JSON 만 고치면 된다. 코드는 그대로다.
 
+받을 것 목록은 [`docs/need-from-you.md`](../../docs/need-from-you.md).
 제어반 쪽에 넘기는 형식 명세는 [`docs/job-format-v1.md`](../../docs/job-format-v1.md).
 자세한 근거와 기각한 대안은 [`J-018`](../../docs/journal/J-018-M4-machine-job.md) · [`J-019`](../../docs/journal/J-019-M4-datasheet-and-gate.md).
