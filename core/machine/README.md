@@ -144,3 +144,26 @@ python adaptive_mold/tools/measure_bed_from_3dm.py
 받을 것 목록은 [`docs/need-from-you.md`](../../docs/need-from-you.md).
 제어반 쪽에 넘기는 형식 명세는 [`docs/job-format-v1.md`](../../docs/job-format-v1.md).
 자세한 근거와 기각한 대안은 [`J-018`](../../docs/journal/J-018-M4-machine-job.md) · [`J-019`](../../docs/journal/J-019-M4-datasheet-and-gate.md).
+
+---
+
+## 값을 흔들어 본다 — 언제 돌리나
+
+숫자를 고쳤는데 아무 테스트도 안 깨지면 둘 중 하나다: **그 값이 아무것도 안
+바꾸고 있거나, 바꾸는데 아무도 안 보고 있거나.** `tools/mutate_spec.py` 가
+스펙 값을 하나씩 일부러 틀리게 바꿔 실패 개수를 센다. 첫 측정에서 26개 중
+**5개가 안 잡혔고 둘이 안전 분기**였다 — `fault_response` 를 `continue_all` 로
+바꿔도 434개 중 0개가 실패했다(정책 테스트가 전부 자기 손으로 베드를 만들어 써서,
+**출하본이 분기의 어느 쪽에 서 있는지**는 아무도 안 봤다).
+
+| 언제 | 무엇을 | 얼마나 |
+|---|---|---|
+| **항상** (게이트) | `tests/machine/test_mutation_coverage.py` — 흔들 목록이 빠짐없는가 | ms |
+| **정책·모드·안전 거동을 건드렸을 때** | `mutate_spec.py --quick` | ~40 s |
+| **스펙 구조가 바뀌었을 때·릴리스 전** | `mutate_spec.py` | ~3 분 |
+
+게이트가 답하는 것은 "흔들 목록이 빠짐없는가"이고, "흔들었을 때 깨지는가"는
+여전히 사람이 돌려야 안다. **둘은 다른 질문이고, 앞쪽만 자동화된다.**
+
+되읽기 실패(`echo`)와 행동 실패(`behaviour`)를 나눠 센다 — 값을 되읽는 테스트가
+깨지는 것은 "파일을 읽는다"의 증명이지 "그 값이 무언가를 바꾼다"의 증명이 아니다.
