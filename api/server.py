@@ -9,7 +9,7 @@ Run:
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from api.routers import health, session
+from api.routers import health, machine, session
 
 app = FastAPI(
     title="LJK Facade Platform API",
@@ -32,6 +32,7 @@ app.add_middleware(
 
 app.include_router(health.router)
 app.include_router(session.router)
+app.include_router(machine.router)
 
 
 @app.get("/")
@@ -41,6 +42,7 @@ def root() -> dict:
         "docs": "/docs",
         "health": "/api/health",
         "session": "/api/session",
+        "machine": "/api/machine/job",
     }
 
 
