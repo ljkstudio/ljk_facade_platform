@@ -94,6 +94,11 @@ class MoldJob:
     pass_index: int = 0
     #: 이 벌이 출발하는 자세 (핀 높이 mm). 없으면 수축에서 출발한 것으로 본다.
     from_pose_mm: Optional[List[float]] = None
+    #: 입력 핀 높이 (mm), `grid_order` 순서, **반올림 전** 원래 정밀도.
+    #: 명령 행은 4자리로 줄여 쓰므로 그 값으로는 `job_hash` 를 다시 못 만든다.
+    pin_heights_mm: List[float] = field(default_factory=list)
+    #: 범위를 넘는 스트로크를 잘랐는가. 해시 입력의 일부다.
+    clamp: bool = False
 
     @property
     def release(self):
@@ -120,6 +125,9 @@ class MoldJob:
             "grid_order": self.grid_order,
             "pass_index": self.pass_index,
             "addressing": self.addressing_line(),
+            "clamp": self.clamp,
+            "pin_heights": list(self.pin_heights_mm),
+            "from_pose": None if self.from_pose_mm is None else list(self.from_pose_mm),
             "bed": self.bed.as_dict(),
             "calibration": self.calibration.as_dict(),
             "warnings": list(self.warnings),
@@ -303,4 +311,6 @@ def build_job(
         job_hash=job_hash,
         pass_index=int(pass_index),
         from_pose_mm=from_list,
+        pin_heights_mm=heights,
+        clamp=bool(clamp),
     )

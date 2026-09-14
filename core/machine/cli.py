@@ -19,6 +19,7 @@ from core.machine.export import jobs_to_csv, write_job
 from core.machine.job import DEFAULT_GRID_ORDER, build_job
 from core.machine.poses import PoseError, build_sequence
 from core.machine.spec import DEFAULT_BED_SPEC_PATH, load_bed_spec
+from core.machine.validate import validate_job_file
 
 
 def read_heights(path):
@@ -45,7 +46,13 @@ def main(argv=None):
         pass
 
     ap = argparse.ArgumentParser(prog="core.machine", description="핀 높이 → 축 명령")
-    ap.add_argument("--heights", required=True, help="핀 높이 JSON")
+    ap.add_argument("--heights", help="핀 높이 JSON")
+    ap.add_argument(
+        "--verify",
+        nargs="+",
+        metavar="JOB.JSON",
+        help="이미 만들어진 job 파일을 검증한다 (구조·산술·지문). 다른 인자는 무시",
+    )
     ap.add_argument("--spec", default=DEFAULT_BED_SPEC_PATH, help="베드 스펙 JSON")
     ap.add_argument("--calibration", default=None, help="영점 보정표 JSON")
     ap.add_argument("--grid-order", default=DEFAULT_GRID_ORDER, help="입력 목록이 격자를 도는 순서")
@@ -61,6 +68,22 @@ def main(argv=None):
         help="받는 자세를 앞에 붙여 두 벌로 낸다. 값을 생략하면 중간 스트로크",
     )
     args = ap.parse_args(argv)
+
+    if args.verify:
+        bad = 0
+        for path in args.verify:
+            problems = validate_job_file(path)
+            if problems:
+                bad += 1
+                print("[FAIL] %s" % path)
+                for p in problems:
+                    print("       %s" % p)
+            else:
+                print("[PASS] %s" % path)
+        return 1 if bad else 0
+
+    if not args.heights:
+        ap.error("--heights 나 --verify 중 하나는 필요하다")
 
     bed = load_bed_spec(args.spec)
     cal = load_calibration(args.calibration) if args.calibration else None

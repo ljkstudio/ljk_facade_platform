@@ -106,18 +106,63 @@ class MoveCheck:
 
 
 @dataclass(frozen=True)
+class TransitionCheck:
+    """직전 자세에서 목표까지 **가는 동안** 이웃 단차가 한계를 넘는가.
+
+    모든 축이 **같은 속도로 동시에** 출발하면 이웃 두 핀의 높이 차는 시간에
+    대해 단조다 — 둘 다 움직이는 동안 변화율이 `0`(같은 방향) 또는 `±2v`
+    (반대 방향)이고, 한 축이 먼저 끝나면 `±v` 가 되는데 **부호가 안 바뀐다**
+    (각 축의 진행 방향이 도중에 안 바뀌므로). 그래서 **끝점 둘만 보면 된다.**
+
+    이 성질은 "같은 속도"에 기대고 있다. 축마다 속도가 다르면 깨지므로
+    (실측: 10배 차이면 끝점 어느 쪽보다도 큰 단차가 중간에 생긴다) 그때는
+    경로를 표본으로 훑는다.
+    """
+
+    start_max_delta_mm: float = 0.0
+    end_max_delta_mm: float = 0.0
+    path_max_delta_mm: float = 0.0
+    limit_mm: float = 0.0
+    margin_mm: float = 0.0
+    equal_speed: bool = True
+    sampled: bool = False
+    violations: List[PairViolation] = field(default_factory=list)
+
+    def summary(self):
+        # type: () -> str
+        return (
+            "이동 중 단차  출발 %.1f · 도착 %.1f · 경로 최대 %.1f mm / 한계 %.1f mm"
+            " (여유 %.1f, %s) — 초과 %d"
+            % (
+                self.start_max_delta_mm,
+                self.end_max_delta_mm,
+                self.path_max_delta_mm,
+                self.limit_mm,
+                self.margin_mm,
+                "경로 표본" if self.sampled else "끝점만(같은 속도)",
+                len(self.violations),
+            )
+        )
+
+
+@dataclass(frozen=True)
 class CheckReport:
     stroke: StrokeCheck
     neighbor: NeighborCheck
     tilt: TiltCheck
     quantization: QuantizationCheck
     move: MoveCheck = field(default_factory=MoveCheck)
+    #: 출발 자세를 알 때만 채워진다 (`from_pose`).
+    transition: Optional[TransitionCheck] = None
 
     @property
     def ok(self):
         # type: () -> bool
         return not (
-            self.stroke.violations or self.neighbor.violations or self.tilt.violations
+            self.stroke.violations
+            or self.neighbor.violations
+            or self.tilt.violations
+            or (self.transition.violations if self.transition else [])
         )
 
     def summary(self):
@@ -145,6 +190,7 @@ class CheckReport:
                 if self.move.speed_mm_s > 0
                 else "이송시간  속도 제원이 없어 못 잰다",
             ]
+            + ([self.transition.summary()] if self.transition else [])
         )
 
 
@@ -229,6 +275,135 @@ def check_neighbors(commands, nx, ny, spacing_mm, max_delta_mm, max_tilt_deg):
     )
 
 
+def _grid_pairs(nx, ny):
+    """4-이웃 축 쌍. 축 번호가 아니라 격자 좌표로 짝을 짓는다."""
+    for iy in range(ny):
+        for ix in range(nx):
+            for dx, dy in ((1, 0), (0, 1)):
+                jx, jy = ix + dx, iy + dy
+                if jx < nx and jy < ny:
+                    yield (ix, iy), (jx, jy)
+
+
+def _pose_max_delta(pose, nx, ny, axis_of_cell):
+    worst, pair = 0.0, None
+    for a_cell, b_cell in _grid_pairs(nx, ny):
+        a, b = axis_of_cell(a_cell), axis_of_cell(b_cell)
+        if a not in pose or b not in pose:
+            continue
+        d = abs(pose[a] - pose[b])
+        if d > worst:
+            worst, pair = d, (a, b)
+    return worst, pair
+
+
+def _default_cell_axis(nx, ny):
+    """기본 매핑 = row_major · x0y0. **베드가 다르면 반드시 넘겨줄 것.**"""
+
+    def f(cell):
+        ix, iy = cell
+        return iy * nx + ix
+
+    return f
+
+
+def sample_path_max_delta(
+    from_strokes, to_strokes, nx, ny, speeds=None, samples=128, axis_of_cell=None
+):
+    """이동 경로에서 이웃 단차의 최댓값.
+
+    `axis_of_cell` 은 격자 셀을 축 번호로 바꾸는 함수다. 안 넘기면
+    row_major·x0y0 으로 본다 — **배선이 다른 베드에서는 틀린 쌍을 비교하게
+    된다.** `run_checks` 는 베드 스펙에서 만든 함수를 넘긴다.
+
+    `speeds` 가 없거나 전부 같으면 축들이 함께 움직이므로 결과가 끝점의
+    최댓값과 같다 — 테스트가 그 성질을 확인한다.
+    """
+    cell_axis = axis_of_cell or _default_cell_axis(nx, ny)
+
+    if not from_strokes or not to_strokes:
+        return 0.0
+
+    if speeds:
+        finish = {}
+        for axis in to_strokes:
+            v = float(speeds.get(axis, 0.0))
+            travel = abs(to_strokes[axis] - from_strokes.get(axis, 0.0))
+            finish[axis] = (travel / v) if v > 0 else 0.0
+        horizon = max(finish.values()) if finish else 0.0
+    else:
+        horizon = 1.0
+        finish = {axis: 1.0 for axis in to_strokes}
+
+    worst = 0.0
+    for k in range(samples + 1):
+        t = horizon * k / float(samples) if samples else 0.0
+        pose = {}
+        for axis, end in to_strokes.items():
+            start = from_strokes.get(axis, 0.0)
+            span = finish.get(axis, 0.0)
+            frac = 1.0 if span <= 0 else min(1.0, t / span)
+            pose[axis] = start + (end - start) * frac
+        d, _ = _pose_max_delta(pose, nx, ny, cell_axis)
+        worst = max(worst, d)
+    return worst
+
+
+def check_transition(
+    from_strokes,
+    to_strokes,
+    nx,
+    ny,
+    spacing_mm,
+    max_delta_mm,
+    speeds=None,
+    samples=128,
+    axis_of_cell=None,
+):
+    """이동 중 이웃 단차. 속도가 같으면 끝점만, 다르면 경로를 훑는다.
+
+    `axis_of_cell` 을 안 넘기면 row_major·x0y0 으로 본다.
+    """
+    cell_axis = axis_of_cell or _default_cell_axis(nx, ny)
+
+    values = [float(v) for v in (speeds or {}).values()]
+    equal_speed = (not values) or (max(values) - min(values) <= 1e-12)
+
+    start_max, start_pair = _pose_max_delta(from_strokes, nx, ny, cell_axis)
+    end_max, end_pair = _pose_max_delta(to_strokes, nx, ny, cell_axis)
+
+    if equal_speed:
+        path_max = max(start_max, end_max)
+        sampled = False
+    else:
+        path_max = max(
+            start_max,
+            end_max,
+            sample_path_max_delta(
+                from_strokes, to_strokes, nx, ny, speeds, samples, cell_axis
+            ),
+        )
+        sampled = True
+
+    violations = []
+    if path_max > max_delta_mm:
+        pair = end_pair if end_max >= start_max else start_pair
+        a, b = pair if pair else (-1, -1)
+        tilt = math.degrees(math.atan2(path_max, spacing_mm))
+        violations.append(PairViolation(a, b, path_max, tilt, path_max - max_delta_mm))
+
+    return TransitionCheck(
+        start_max_delta_mm=start_max,
+        end_max_delta_mm=end_max,
+        path_max_delta_mm=path_max,
+        limit_mm=max_delta_mm,
+        margin_mm=max_delta_mm - path_max,
+        equal_speed=equal_speed,
+        sampled=sampled,
+        violations=violations,
+    )
+
+
 def check_move(commands, speed_mm_s, from_strokes=None):
     """직전 자세에서 목표까지, 가장 먼 축이 정하는 시간.
 
@@ -268,6 +443,17 @@ def check_quantization(commands, step_mm, position_accuracy_mm=0.0):
     )
 
 
+def _bed_cell_axis(bed):
+    """베드의 `axis_order`·`origin_corner` 를 따르는 셀 → 축 번호 함수."""
+    from core.machine.addressing import axis_of
+
+    def f(cell):
+        ix, iy = cell
+        return axis_of(ix, iy, bed.nx, bed.ny, bed.axis_order, bed.origin_corner)
+
+    return f
+
+
 def run_checks(commands, bed, from_strokes=None):
     # type: (List, object, Optional[dict]) -> CheckReport
     neighbor, tilt = check_neighbors(
@@ -286,4 +472,17 @@ def run_checks(commands, bed, from_strokes=None):
             commands, bed.actuator.mm_per_step, bed.actuator.position_accuracy_mm
         ),
         move=check_move(commands, bed.actuator.effective_speed_mm_s, from_strokes),
+        transition=(
+            None
+            if from_strokes is None
+            else check_transition(
+                from_strokes,
+                {c.axis: c.achieved_stroke_mm for c in commands},
+                bed.nx,
+                bed.ny,
+                bed.spacing_mm,
+                bed.max_neighbor_delta_mm,
+                axis_of_cell=_bed_cell_axis(bed),
+            )
+        ),
     )

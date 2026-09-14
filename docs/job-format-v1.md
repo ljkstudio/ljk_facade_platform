@@ -1,0 +1,150 @@
+# `amv1.moldjob/1` — 몰드 job 파일 형식
+
+> 제어반·PLC 를 만드는 쪽에 넘기는 **계약 문서**다. 이 형식만 알면 AMv1 핀 베드를 움직일 수 있고, 우리 코드를 읽을 필요가 없다.
+>
+> 만드는 쪽: `python -m core.machine --heights <핀높이.json> --out <폴더>`
+> 검증하는 쪽: `python -m core.machine --verify <job.json>`
+
+---
+
+## 1. 무엇이 들어 있나
+
+한 job 은 **핀 36개를 어디에 세울 것인가** 한 벌이다. 축마다 한 행이고, 행은 **스트로크(mm)와 스텝 수**를 둘 다 들고 있다.
+
+파일은 둘로 나온다. **같은 내용이고 같은 `job_hash` 를 쓴다.**
+
+| 파일 | 누가 읽나 |
+|---|---|
+| `<패널>_<해시>.json` | 기계. 스펙·보정표·검사 결과까지 전부 |
+| `<패널>_<해시>.csv` | 사람·엑셀·단순 파서. 축별 명령만 |
+
+## 2. 좌표 사슬 — 이것만 틀리지 않으면 된다
+
+```
+pin_height = fixed_rise + zero_offset[축] + stroke[축]
+steps      = round(stroke / mm_per_step)
+achieved   = steps × mm_per_step
+```
+
+- `pin_height` 는 **기하량**이다. 베드 기준면(격자 평면)에서 핀 상단까지.
+- `stroke` 는 **기계량**이다. 액추에이터가 수축 상태에서 얼마나 나왔는가.
+- `fixed_rise` 는 수축 상태에서 핀 상단이 이미 올라와 있는 높이. **이 값이 틀리면 36핀이 전부 같은 양 어긋난다** — 곡률은 맞고 두께만 틀리므로 가장 늦게 발견된다.
+- `zero_offset` 은 축마다 다른 조립 오차(보정표). 보정 전에는 전부 0.
+
+**제어반은 `steps` 를 그대로 쓰면 된다.** `stroke_mm` 은 사람이 확인하기 위한 것이고, 둘이 어긋나면 파일이 깨진 것이다(§6).
+
+## 3. 축 번호 ↔ 격자
+
+`bed.axis_order` 와 `bed.origin_corner` 가 대응을 정한다. 문서의 `addressing` 줄이 사람이 읽을 형태로 같은 말을 한다.
+
+```
+6x6, axis_order=row_major, origin_corner=x0y0 — axis 0 은 격자 (0, 0), 마지막 축 35 는 (5, 5)
+```
+
+**이것이 배선과 다르면 거울상 패널이 나온다.** 모든 축이 정상 범위에서 움직이고 장비는 멀쩡히 도므로 성형품을 재기 전에는 모른다. 확인 절차는 두 번이면 끝난다 — 축 0 에만 스트로크를 주고 어느 모서리 핀이 올라오는지 보고, 축 1 로 x 방향인지 y 방향인지 가른다.
+
+## 4. JSON 구조
+
+```jsonc
+{
+  "format": "amv1.moldjob/1",   // 이 문자열이 다르면 읽지 말 것
+  "job_hash": "4bc36736dca2fcc7",
+  "created_at": "2026-09-14T10:00:00",
+  "panel_name": "T2_form",
+  "pass_index": 1,              // 공정 순서. 0 = 받는 자세, 1 = 성형 자세
+  "grid_order": "row_major",    // pin_heights 배열이 격자를 도는 순서
+  "clamp": false,               // 범위를 넘는 스트로크를 잘랐는가
+  "release": false,             // 실물에 걸어도 되는가 (§7)
+  "addressing": "6x6, axis_order=row_major, …",
+
+  "pin_heights": [ … 36개 … ],  // 입력. 반올림 전 정밀도 (§6)
+  "from_pose": [ … 36개 … ],    // 직전 자세. 없으면 null (수축에서 출발)
+
+  "bed":         { … 스펙과 각 값의 출처 … },
+  "calibration": { … 축별 영점 오차 … },
+  "warnings":    [ … ],
+  "checks":      "사람이 읽는 검사 요약 여러 줄",
+
+  "commands": [
+    {
+      "axis": 0, "ix": 0, "iy": 0,
+      "pin_height_mm": 200.0,
+      "zero_offset_mm": 0.0,
+      "requested_stroke_mm": 168.5,  // 클램프 전
+      "stroke_mm": 168.5,            // 실제 명령
+      "clamped": false,
+      "steps": 53920,
+      "achieved_stroke_mm": 168.5,
+      "achieved_pin_height_mm": 200.0,
+      "error_mm": 0.0                // achieved - 요구. 부호가 있다
+    }
+  ]
+}
+```
+
+**`bed` 블록의 모든 값은 출처를 달고 다닌다** — `measured`(실물 실측) · `datasheet`(제조사 문서) · `model`(설계 모델에서 읽음) · `assumed`(미검증). `bed.sources` 를 볼 것.
+
+## 5. CSV 열
+
+열 순서는 고정이다. **늘릴 때는 뒤에만 붙인다** — 받는 쪽이 조용히 틀린 열을 읽지 않게.
+
+```
+job_hash,axis,ix,iy,pin_height_mm,zero_offset_mm,requested_stroke_mm,
+stroke_mm,clamped,steps,achieved_stroke_mm,achieved_pin_height_mm,error_mm,pass_index
+```
+
+- `clamped` 는 `0`/`1`.
+- **모든 행에 `job_hash` 가 있다.** 떠돌던 CSV 한 장만 주워도 어느 job 인지 알기 위해서다.
+- 여러 벌은 **표 하나**로 나온다. 머리글은 한 번이고, 벌 구분은 `pass_index` **열**이 한다. 벌마다 CSV 를 만들어 이어 붙이면 머리글이 중간에 또 나와 파서가 깨진다.
+- 주석 줄은 없다. 순수 표다.
+
+## 6. 자기검증 — 파일이 깨졌는지 파일만 보고 안다
+
+`job_hash` 는 **스펙 지문 + 보정표 지문 + 입력 핀 높이 + `grid_order` + `clamp` + `panel_name` + `pass_index` + `from_pose`** 의 SHA-256 앞 16자리다. 그래서 문서만으로 다시 계산된다.
+
+```bash
+python -m core.machine --verify job.json
+```
+
+세 겹으로 본다:
+
+1. **구조** — 필수 키, `format`, 명령 개수, 축 번호의 유일성, 격자 셀이 `axis_order`·`origin_corner` 와 맞는가.
+2. **산술** — 행마다 §2 의 사슬을 다시 계산해 대조.
+3. **지문** — `job_hash` 재계산.
+
+**입력 핀 높이가 `pin_heights` 에 반올림 전 정밀도로 따로 실려 있는 이유가 3번이다.** 명령 행의 `pin_height_mm` 은 4자리로 줄여 쓰므로 그 값으로는 해시가 안 맞는다.
+
+실측: 명령 한 행의 `steps` 를 2 늘렸더니 두 줄로 걸렸다.
+
+```
+[FAIL] T2_form_4bc36736dca2fcc7.json
+       축 5: steps 와 achieved_stroke_mm 이 안 맞는다
+       축 5: steps 가 stroke_mm 의 반올림이 아니다 (문서 53922, 계산 53920)
+```
+
+## 7. `release` 를 믿지 말 것 — 지금은 항상 `false` 다
+
+```
+release = 스펙이 전부 measured·datasheet  AND  영점 보정을 쟀다  AND  검사 위반 0
+```
+
+2026-09-14 기준 첫째부터 안 선다. 스펙 18개 중 9개가 `model`/`assumed` 이고 베드가 아직 실물로 없다. **`release: false` 인 job 으로 실물을 움직이지 말 것** — 형상을 확인하는 용도다.
+
+## 8. 아직 형식에 없는 것
+
+- **모션 순서.** v1 은 절대 명령 한 벌이다. 축을 순차로 보내야 하면 `pass_index` 를 늘려 표현한다.
+- **속도·가감속.** 축별 속도를 지정하지 않는다. 제어반이 정격 속도로 동시에 보낸다고 가정한다(§9).
+- **홈잉.** 원점 복귀 절차는 제어반 몫이다. `stroke = 0` 이 수축단이라는 것만 약속한다.
+- **힘·토크.** 액추에이터 정격 추력은 `bed.actuator.rated_thrust_n` 에 있지만, 성형에 필요한 힘은 아직 아무도 모른다.
+
+## 9. 동시 이동의 안전 — 끝점만 봐도 되는 이유
+
+모든 축이 **같은 속도로 동시에** 출발하면, 이웃 두 핀의 높이 차는 시간에 대해 **단조**다. 따라서 중간에 한계를 넘는 일이 없고 **출발 자세와 도착 자세만 검사하면 충분하다.**
+
+증명은 짧다. 두 축이 다 움직이는 동안 차의 변화율은 `0`(같은 방향) 또는 `±2v`(반대 방향)이고, 한 축이 먼저 끝나면 `±v` 가 되는데 **부호가 바뀌지 않는다**. 각 축의 진행 방향이 도중에 안 바뀌기 때문이다.
+
+**이 성질은 "같은 속도"에 기대고 있다.** 제어반이 축마다 다른 속도를 쓰거나 일부만 먼저 보내면 깨진다 — 그때는 경로를 표본으로 검사해야 한다. 지금 구현은 그 가정이 깨지는 경우를 따로 잡아낸다(`core/machine/checks.py`).
+
+---
+
+**버전 규칙:** `format` 의 숫자는 **읽는 쪽이 깨질 때만** 올린다. 열이나 키가 뒤에 늘어나는 것은 올리지 않는다.
