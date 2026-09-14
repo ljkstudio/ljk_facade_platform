@@ -27,6 +27,7 @@ from core.machine.export import jobs_to_csv, write_job
 from core.machine.job import DEFAULT_GRID_ORDER, build_job
 from core.machine.poses import PoseError, build_sequence
 from core.machine.spec import DEFAULT_BED_SPEC_PATH, load_bed_spec
+from core.machine.result import ResultError, reconcile, result_from_simulation
 from core.machine.simulator import UNSPECIFIED, MissingInformation, simulate_job
 from core.machine.validate import validate_job_file
 
@@ -71,6 +72,17 @@ def main(argv=None):
         help="job 문서만 읽고 36축을 돌려 본다 (참조 소비자)",
     )
     ap.add_argument(
+        "--emit-result",
+        metavar="DIR",
+        help="--simulate 와 함께. 시뮬레이션 결과를 완료 보고서로 쓴다",
+    )
+    ap.add_argument(
+        "--reconcile",
+        nargs=2,
+        metavar=("JOB.JSON", "RESULT.JSON"),
+        help="명령과 보고를 맞대어 본다",
+    )
+    ap.add_argument(
         "--verify",
         nargs="+",
         metavar="JOB.JSON",
@@ -92,6 +104,21 @@ def main(argv=None):
     )
     args = ap.parse_args(argv)
 
+    if args.reconcile:
+        job_path, result_path = args.reconcile
+        with open(job_path, encoding="utf-8") as f:
+            jdoc = json.load(f)
+        with open(result_path, encoding="utf-8") as f:
+            rdoc = json.load(f)
+        try:
+            rec = reconcile(jdoc, rdoc)
+        except ResultError as exc:
+            raise SystemExit(str(exc))
+        print("job     %s" % jdoc["job_hash"])
+        print("보고서  %s (%s)" % (rdoc.get("operator") or "-", rdoc["status"]))
+        print(rec.summary())
+        return 0 if rec.verdict == "ok" else 1
+
     if args.simulate:
         bad = 0
         for path in args.simulate:
@@ -109,6 +136,17 @@ def main(argv=None):
                 print("       %s" % line)
             if not result.ok:
                 bad += 1
+            if args.emit_result:
+                if not os.path.isdir(args.emit_result):
+                    os.makedirs(args.emit_result)
+                rdoc = result_from_simulation(doc, result)
+                out_path = os.path.join(
+                    args.emit_result, "result_%s.json" % doc["job_hash"]
+                )
+                with open(out_path, "w", encoding="utf-8", newline="\n") as f:
+                    json.dump(rdoc, f, ensure_ascii=False, indent=2, sort_keys=True)
+                    f.write("\n")
+                print("       wrote %s" % out_path)
         print("")
         print("계약이 아직 말하지 않는 것:")
         for item in UNSPECIFIED:

@@ -167,7 +167,7 @@ python -m core.machine --simulate job.json
 - **홈잉.** 원점 복귀 절차는 제어반 몫이다. `stroke = 0` 이 수축단이라는 것만 약속한다.
 - **힘·토크.** 액추에이터 정격 추력은 `bed.actuator.rated_thrust_n` 에 있지만, 성형에 필요한 힘은 아직 아무도 모른다.
 - **이상 시 거동.** 한 축이 멈추면 나머지를 어떻게 할지 약속이 없다.
-- **완료·실패 보고.** 제어반이 무엇을 돌려주는지 정해져 있지 않다. **이쪽이 다음에 정할 것이다** — job 을 보내는 쪽은 끝났는지 알 방법이 있어야 한다.
+- (완료·실패 보고는 §10 에서 정했다.)
 
 ## 9. 동시 이동의 안전 — 끝점만 봐도 되는 이유
 
@@ -176,6 +176,54 @@ python -m core.machine --simulate job.json
 증명은 짧다. 두 축이 다 움직이는 동안 차의 변화율은 `0`(같은 방향) 또는 `±2v`(반대 방향)이고, 한 축이 먼저 끝나면 `±v` 가 되는데 **부호가 바뀌지 않는다**. 각 축의 진행 방향이 도중에 안 바뀌기 때문이다.
 
 **이 성질은 "같은 속도"에 기대고 있다.** 제어반이 축마다 다른 속도를 쓰거나 일부만 먼저 보내면 깨진다 — 그때는 경로를 표본으로 검사해야 한다. 지금 구현은 그 가정이 깨지는 경우를 따로 잡아낸다(`core/machine/checks.py`).
+
+## 10. 완료 보고 `amv1.moldresult/1` — 장비가 돌려주는 것
+
+job 을 보내는 쪽은 **끝났는지, 그리고 실제로 그 자리에 섰는지** 알아야 한다. 보고서는 job 과 `job_hash` 로 묶인다. 엉뚱한 job 에 붙이면 거부된다 — **추적이 거짓이 되는 것이 기록이 없는 것보다 나쁘다.**
+
+```jsonc
+{
+  "format": "amv1.moldresult/1",
+  "job_hash": "b3176aaa44c6d3f0",   // 어느 job 에 대한 보고인가
+  "bed_fingerprint": "0c14c04f…",   // 어느 스펙으로 돌렸나
+  "status": "ok",                   // ok | fault | aborted
+  "started_at": "", "finished_at": "", "elapsed_s": 8.4,
+  "operator": "", "note": "",
+  "axis_count": 36,                 // 이 보고서가 덮는 축 수 (§10-1)
+  "axes": [
+    { "axis": 0, "reached_pin_top_mm": 200.0, "steps_done": 53920, "fault": "" }
+  ],
+  "faults": [
+    { "axis": 3, "kind": "limit", "at_s": 1.2, "detail": "…" }
+  ]
+}
+```
+
+### 10-1. `axis_count` 가 따로 있는 이유
+
+**축 번호의 최댓값으로 개수를 추정하면 마지막 축이 통째로 빠진 것을 못 잡는다.** 35번이 없으면 최댓값이 34가 되고 "0..34 가 다 있다"로 통과한다. 문서가 스스로 몇 축을 덮는지 말해야 한다.
+
+### 10-2. 대조
+
+```bash
+python -m core.machine --reconcile job.json result.json
+```
+
+```
+job     b3176aaa44c6d3f0
+보고서  simulator (ok)
+판정  ok (허용 ±0.0100 mm)
+편차  최대 0.0000 mm (전 축 일치) — 초과 0개
+이상  0건
+```
+
+허용오차는 **카탈로그 위치 정밀도**(`bed.actuator.position_accuracy_mm`)다. 없으면 스텝 하나를 쓴다 — 지어내지 않고 문서에서 가져온다. 판정은 셋: `ok` · `out_of_tolerance` · `faulted`(이상이 있으면 공차 판정보다 우선한다).
+
+시뮬레이터가 보고서를 낼 수 있으므로 **하드웨어 없이 한 바퀴가 돈다**: job → 실행 → 보고 → 대조.
+
+```bash
+python -m core.machine --simulate job.json --emit-result out/
+```
 
 ---
 
