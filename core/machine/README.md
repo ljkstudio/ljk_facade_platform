@@ -71,22 +71,41 @@ POST /api/geometry/fabricability  상류 게이트 — 이 곡면을 이 베드�
 python adaptive_mold/tools/measure_bed_from_3dm.py
 ```
 
-## 지금 상태 (2026-09-14, 카탈로그 반영 후)
+## 지금 상태
 
-18개 필드 중 **9개 `datasheet`**, 4개 `model`, 5개 `assumed`. `measured` 는 아직 0개다 — 베드가 실물로 없다.
+<!-- spec-table:begin -->
 
-장비는 **Shenzhen DGR `DGRHT63-T5-L400-U-S20-F5-TLC86E-48V-12-LP`** 다. 근거 문서는 스펙 JSON 의 `_provenance` 에 적어 두었다.
+장비 **DGRHT63-T5-L400-U-S20-F5-TLC86E-48V-12-LP** — 베드 스펙 지문 `0c14c04fd24df371`.
 
-| 필드 | 값 | 출처 |
-|---|---|---|
-| `actuator.stroke_max_mm` | 400.0 | `datasheet` — 견적 DGR-TM20260521 |
-| `actuator.lead_mm` · `steps_per_rev` · `gear_ratio` | 5.0 · 200 · 1.0 | `datasheet` — 볼스크루 리드 5 / 1.8°·5% / Inline 직결 |
-| `rated_thrust_n` · `rated_speed_mm_s` · `max_rpm` | 5000 · 20.0 · 500 | `datasheet` |
-| `position_accuracy_mm` | 0.01 | `datasheet` — 인코더 1000 ppr |
-| `front_joint` | `fork_hinge` | `datasheet` — **U자 포크 힌지. 볼조인트가 아니다** |
-| `nx`·`ny`·`spacing_mm` | 6 · 6 · 200.0 | `model` |
-| `actuator.fixed_rise_mm` | 31.5 | `model` — as-drawn 캡 상단 z. **완전 수축인지 미확인** |
-| `microsteps` · `max_tilt_deg` · `max_neighbor_delta_mm` · `origin_corner` · `axis_order` | | `assumed` |
+필드 18개 중 **실물 근거 9개**(measured 0 · datasheet 9), 나머지 9개(model 4 · assumed 5).
+`release` 가능: **아니오**
+
+| 필드 | 값 | 출처 | 근거 |
+|---|---|---|---|
+| `격자 nx` | 6 | `model` | test_panels.3dm 의 Bake 레이어 블록 인스턴스 36기. tools/measure_bed_from_3dm.py 로 재현 가능 |
+| `격자 ny` | 6 | `model` | 같음 |
+| `핀 간격 (mm)` | 200 | `model` | 같음 — 인스턴스 변환 원점의 x·y 간격이 전부 200.0 (바운딩박스 중심으로 재면 안 된다, 몸체가 비대칭이다) |
+| `이웃 단차 한계 (mm)` | 60 | `assumed` | 미검증. 탄성 중간층이 아직 안 정해졌다 — J-004 의 V 방향 처짐과 같이 결정할 값 |
+| `축 0 모서리` | x0y0 | `assumed` | 미검증. 제어반 배선 전이라 선언만 해 둔 것이다 |
+| `축 번호 순서` | row_major | `assumed` | 미검증. 같음 |
+| `스트로크 (mm)` | 400 | `datasheet` | DGR 견적 DGR-TM20260521 p.1 'Stroke: 400mm'. 앞선 DGR-TM20260513 은 L300 이었고 라이노 모델은 그 L300 도… |
+| `수축 시 핀 상단 (mm)` | 31.5 | `model` | 모델의 as-drawn 자세에서 캡 상단이 z=+31.5 (격자 기준면 z=0). 같은 자세에서 로드가 튜브 위로 35.0 나와 있다. 그 자세가 완전 수축인… |
+| `볼스크루 리드 (mm)` | 5 | `datasheet` | DGR-TM20260521 p.1 'Ball Screw lead: 5mm, diameter 20mm'. 모델코드 T5 와 일치 |
+| `1회전 스텝` | 200 | `datasheet` | DGR-TM20260513 p.1 'Step degree: 1.8도±5%/step' → 360/1.8 = 200 |
+| `마이크로스텝` | 8 | `assumed` | 미검증. 드라이버 DIP/파라미터를 아직 안 봤다. CL86 계열은 200~51200 pulse/rev 범위라 8(1600)은 그 안의 한 점일 뿐이다. 그리… |
+| `감속비` | 1 | `datasheet` | DGR-TM20260521 p.1 'Inline type' — 모터가 볼스크루와 동축 직결이라 감속 없음 |
+| `캡 허용각 (deg)` | 12 | `assumed` | 미검증. 게다가 앞단이 볼조인트가 아니라 U자 포크 힌지다(actuator.front_joint) — 이 각을 등방으로 쓰면 안 된다 |
+| `정격 추력 (N)` | 5000 | `datasheet` | DGR-TM20260521 p.1 'Rated thrust: 5kN' |
+| `정격 속도 (mm/s)` | 20 | `datasheet` | DGR-TM20260521 p.1 'Rated speed: 20mm/s' |
+| `권장 최고 회전수 (rpm)` | 500 | `datasheet` | DGR-TM20260513 p.1 'Suggest use rotation speed: under 500rpm' → 리드 5 mm 로 41.7 mm/s. 정격 … |
+| `위치 정밀도 (± mm)` | 0.01 | `datasheet` | DGR-TM20260521 p.1 'Position accuracy: ±0.01mm'. 인코더 1000ppr(DGR-TM20260513) |
+| `로드 앞단 관절` | fork_hinge | `datasheet` | DGR-TM20260521 p.1 'Front end: U-shaped fork hinge, front flange' — 포크 힌지는 한 축으로만 돈다 |
+
+파생값: 스텝당 **0.003125 mm**, 실효 이송 속도 **20.0 mm/s**.
+
+> 이 구간은 `adaptive_mold/tools/sync_spec_docs.py` 가 생성한다. 손으로 고치지 말 것.
+
+<!-- spec-table:end -->
 
 **카탈로그가 바꾼 것 셋:**
 1. **앞단이 포크 힌지다** — 한 축으로만 돈다. 캡 기울기 검사는 허용각을 등방으로 쓰므로 실제보다 관대하고, job 이 그 경고를 싣는다. 2축 기울기가 필요하면 핀 캡 쪽에 볼조인트나 짐벌이 따로 있어야 한다.

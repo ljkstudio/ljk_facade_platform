@@ -105,3 +105,26 @@ def test_unknown_grid_order_is_a_400():
 
 def test_root_lists_the_machine_endpoint():
     assert "machine" in client.get("/").json()
+
+
+def test_sequence_returns_two_passes_with_a_single_csv_header():
+    r = client.post(
+        "/api/machine/sequence",
+        json={"pin_heights": [250.0] * 36, "receive_height_mm": 200.0, "panel_name": "P"},
+    )
+    assert r.status_code == 200
+    body = r.json()
+    assert [p["pass_index"] for p in body["passes"]] == [0, 1]
+    lines = body["csv"].strip().splitlines()
+    assert sum(1 for ln in lines if ln.startswith("job_hash,")) == 1
+    assert len(lines) == 1 + 72
+    assert body["total_seconds"] > 0.0
+
+
+def test_sequence_refuses_an_unreachable_receive_height():
+    r = client.post(
+        "/api/machine/sequence",
+        json={"pin_heights": [250.0] * 36, "receive_height_mm": 5.0},
+    )
+    assert r.status_code == 400
+    assert "도달" in r.json()["detail"]

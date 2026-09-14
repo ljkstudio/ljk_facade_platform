@@ -14,12 +14,15 @@ from api.schemas.machine import (
     MoldJobRequest,
     MoldJobResponse,
     PairViolationSchema,
+    SequenceRequest,
+    SequenceResponse,
     StrokeViolationSchema,
 )
 from core.machine.addressing import describe
 from core.machine.calibration import Calibration, CalibrationError
-from core.machine.export import job_to_csv  # noqa: F401
+from core.machine.export import job_to_csv, jobs_to_csv
 from core.machine.job import JobError, build_job
+from core.machine.poses import PoseError, build_sequence
 from core.machine.spec import DEFAULT_BED_SPEC_PATH, SpecError, load_bed_spec
 
 router = APIRouter(prefix="/api/machine", tags=["machine"])
@@ -88,35 +91,21 @@ def get_bed_spec(spec_path: str | None = None) -> BedSpecResponse:
     )
 
 
-@router.post("/job", response_model=MoldJobResponse)
-def create_job(req: MoldJobRequest) -> MoldJobResponse:
-    """핀 높이에서 job 을 만든다. 저장하지 않는다 — 순수 변환이다."""
-    bed = _load_bed(req.bed_spec_path)
-
-    calibration = None
-    if req.calibration is not None:
-        try:
-            calibration = Calibration(
-                bed_name=req.calibration.bed_name or bed.name,
-                zero_offset_mm={int(k): float(v) for k, v in req.calibration.zero_offset_mm.items()},
-                measured_at=req.calibration.measured_at,
-                method=req.calibration.method,
-            )
-        except (ValueError, CalibrationError) as exc:
-            raise HTTPException(status_code=400, detail="보정표가 말이 안 된다: %s" % exc)
-
+def _calibration(req, bed):
+    if req.calibration is None:
+        return None
     try:
-        job = build_job(
-            req.pin_heights,
-            bed,
-            calibration=calibration,
-            grid_order=req.grid_order,
-            clamp=req.clamp,
-            panel_name=req.panel_name,
+        return Calibration(
+            bed_name=req.calibration.bed_name or bed.name,
+            zero_offset_mm={int(k): float(v) for k, v in req.calibration.zero_offset_mm.items()},
+            measured_at=req.calibration.measured_at,
+            method=req.calibration.method,
         )
-    except JobError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
+    except (ValueError, CalibrationError) as exc:
+        raise HTTPException(status_code=400, detail="보정표가 말이 안 된다: %s" % exc)
 
+
+def _job_response(job, bed) -> MoldJobResponse:
     return MoldJobResponse(
         job_hash=job.job_hash,
         created_at=job.created_at,
@@ -133,3 +122,48 @@ def create_job(req: MoldJobRequest) -> MoldJobResponse:
         commands=[AxisCommandSchema(**c.as_row()) for c in job.commands],
         csv=job_to_csv(job),
     )
+
+
+@router.post("/sequence", response_model=SequenceResponse)
+def create_sequence(req: SequenceRequest) -> SequenceResponse:
+    """받는 자세(pass 0) → 성형 자세(pass 1). 이동 시간은 직전 자세에서 잰다."""
+    bed = _load_bed(req.bed_spec_path)
+    try:
+        jobs = build_sequence(
+            bed,
+            req.pin_heights,
+            receive_height_mm=req.receive_height_mm,
+            calibration=_calibration(req, bed),
+            grid_order=req.grid_order,
+            clamp=req.clamp,
+            panel_name=req.panel_name or "panel",
+        )
+    except (JobError, PoseError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    return SequenceResponse(
+        passes=[_job_response(j, bed) for j in jobs],
+        total_seconds=sum(j.checks.move.seconds for j in jobs),
+        csv=jobs_to_csv(jobs),
+    )
+
+
+@router.post("/job", response_model=MoldJobResponse)
+def create_job(req: MoldJobRequest) -> MoldJobResponse:
+    """핀 높이에서 job 을 만든다. 저장하지 않는다 — 순수 변환이다."""
+    bed = _load_bed(req.bed_spec_path)
+    calibration = _calibration(req, bed)
+
+    try:
+        job = build_job(
+            req.pin_heights,
+            bed,
+            calibration=calibration,
+            grid_order=req.grid_order,
+            clamp=req.clamp,
+            panel_name=req.panel_name,
+        )
+    except JobError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    return _job_response(job, bed)

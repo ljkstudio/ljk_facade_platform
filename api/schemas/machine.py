@@ -121,6 +121,22 @@ class BedSpecResponse(BaseModel):
     actuator: dict = Field(default_factory=dict)
 
 
+class SequenceRequest(MoldJobRequest):
+    """공정 순서 요청 — 받는 자세를 앞에 붙여 두 벌로."""
+
+    receive_height_mm: Optional[float] = Field(
+        None, description="받는 자세의 핀 높이 mm. 생략하면 중간 스트로크"
+    )
+
+
+class SequenceResponse(BaseModel):
+    """벌 목록 + 합계."""
+
+    passes: list[MoldJobResponse] = Field(default_factory=list)
+    total_seconds: float = 0.0
+    csv: str = Field("", description="전 벌을 표 하나로. 벌 구분은 pass_index 열")
+
+
 class FabricabilityRequest(BaseModel):
     """상류 게이트 요청 — 핀 높이가 이 베드로 만들어지는가."""
 
