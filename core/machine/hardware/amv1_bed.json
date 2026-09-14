@@ -7,20 +7,34 @@
   "origin_corner": "x0y0",
   "axis_order": "row_major",
   "actuator": {
-    "model": "HT63 electric cylinder + 86HSE12N stepper",
+    "model": "DGRHT63-T5-L400-U-S20-F5-TLC86E-48V-12-LP",
     "stroke_max_mm": 400.0,
     "fixed_rise_mm": 31.5,
     "lead_mm": 5.0,
     "steps_per_rev": 200,
     "microsteps": 8,
     "gear_ratio": 1.0,
-    "max_tilt_deg": 12.0
+    "max_tilt_deg": 12.0,
+    "rated_thrust_n": 5000.0,
+    "rated_speed_mm_s": 20.0,
+    "max_rpm": 500.0,
+    "position_accuracy_mm": 0.01,
+    "front_joint": "fork_hinge"
   },
   "_sources": {
     "nx": "model",
     "ny": "model",
     "spacing_mm": "model",
-    "actuator.fixed_rise_mm": "model"
+    "actuator.stroke_max_mm": "datasheet",
+    "actuator.fixed_rise_mm": "model",
+    "actuator.lead_mm": "datasheet",
+    "actuator.steps_per_rev": "datasheet",
+    "actuator.gear_ratio": "datasheet",
+    "actuator.rated_thrust_n": "datasheet",
+    "actuator.rated_speed_mm_s": "datasheet",
+    "actuator.max_rpm": "datasheet",
+    "actuator.position_accuracy_mm": "datasheet",
+    "actuator.front_joint": "datasheet"
   },
   "_notes": {
     "nx": "test_panels.3dm 의 Bake 레이어 블록 인스턴스 36기. tools/measure_bed_from_3dm.py 로 재현 가능",
@@ -29,12 +43,28 @@
     "max_neighbor_delta_mm": "미검증. 탄성 중간층이 아직 안 정해졌다 — J-004 의 V 방향 처짐과 같이 결정할 값",
     "origin_corner": "미검증. 제어반 배선 전이라 선언만 해 둔 것이다",
     "axis_order": "미검증. 같음",
-    "actuator.stroke_max_mm": "미검증. adaptive_mold_v1 의 소프트 클램프 기본값 400 을 가져왔을 뿐 HT63 제원이 아니다. 모델에서 읽히는 것: 실린더 튜브 길이 612.0, 로드 길이 516.0 — 스트로크는 이 둘의 함수지만 내부 구조를 모른다",
-    "actuator.fixed_rise_mm": "모델의 as-drawn 자세에서 캡 상단이 z=+31.5 (격자 기준면 z=0). 같은 자세에서 로드가 튜브 위로 35.0 나와 있다 — 이 자세가 완전 수축인지는 미확인이라 measured 가 아니라 model 이다",
-    "actuator.lead_mm": "미검증. 볼스크루 리드 추정",
-    "actuator.steps_per_rev": "미검증. 86HSE12N 을 1.8도로 가정",
-    "actuator.microsteps": "미검증. 드라이버 설정을 아직 안 봤다",
-    "actuator.gear_ratio": "미검증. 직결 가정",
-    "actuator.max_tilt_deg": "미검증. 핀 캡 볼조인트 허용각 추정"
+    "actuator.stroke_max_mm": "DGR 견적 DGR-TM20260521 p.1 'Stroke: 400mm'. 앞선 DGR-TM20260513 은 L300 이었고 라이노 모델은 그 L300 도면(With tie bar-DGRHT63-T5-L300-I-S20-F5-N86HB250-156B.PDF, 행程300)으로 만들어져 있다 — 모델과 발주품이 100 mm 다르다",
+    "actuator.fixed_rise_mm": "모델의 as-drawn 자세에서 캡 상단이 z=+31.5 (격자 기준면 z=0). 같은 자세에서 로드가 튜브 위로 35.0 나와 있다. 그 자세가 완전 수축인지 미확인이고, 게다가 그 모델은 L300 변형이라 L400 으로 다시 모델링하면 바뀐다",
+    "actuator.lead_mm": "DGR-TM20260521 p.1 'Ball Screw lead: 5mm, diameter 20mm'. 모델코드 T5 와 일치",
+    "actuator.steps_per_rev": "DGR-TM20260513 p.1 'Step degree: 1.8도±5%/step' → 360/1.8 = 200",
+    "actuator.microsteps": "미검증. 드라이버 DIP/파라미터를 아직 안 봤다. CL86 계열은 200~51200 pulse/rev 범위라 8(1600)은 그 안의 한 점일 뿐이다. 그리고 발주품 TLC86E 는 EtherCAT 통합형이라 명령 단위가 다를 수 있다",
+    "actuator.gear_ratio": "DGR-TM20260521 p.1 'Inline type' — 모터가 볼스크루와 동축 직결이라 감속 없음",
+    "actuator.max_tilt_deg": "미검증. 게다가 앞단이 볼조인트가 아니라 U자 포크 힌지다(actuator.front_joint) — 이 각을 등방으로 쓰면 안 된다",
+    "actuator.rated_thrust_n": "DGR-TM20260521 p.1 'Rated thrust: 5kN'",
+    "actuator.rated_speed_mm_s": "DGR-TM20260521 p.1 'Rated speed: 20mm/s'",
+    "actuator.max_rpm": "DGR-TM20260513 p.1 'Suggest use rotation speed: under 500rpm' → 리드 5 mm 로 41.7 mm/s. 정격 20 mm/s 가 더 낮아 그쪽이 이긴다",
+    "actuator.position_accuracy_mm": "DGR-TM20260521 p.1 'Position accuracy: ±0.01mm'. 인코더 1000ppr(DGR-TM20260513)",
+    "actuator.front_joint": "DGR-TM20260521 p.1 'Front end: U-shaped fork hinge, front flange' — 포크 힌지는 한 축으로만 돈다"
+  },
+  "_provenance": {
+    "vendor": "Shenzhen DGR Electric Cylinder Technology Co., Ltd",
+    "web": "www.dgrelectriccylinder.com",
+    "documents": [
+      "DGR-TM20260521 — 'Quotation of Electric Cylinder', DGRHT63-T5-L400-U-S20-F5-TLC86E-48V-12-LP, 1 set / 84 sets (~/Downloads/1 set of  DGRHT63(20260521).pdf, 84 sets of  DGRHT63(20260521) .pdf)",
+      "DGR-TM20260513 — 같은 형식, DGRHT63-T5-L300-U-S20-F5-N86HB250-156B, 모터·드라이버 제원이 더 자세하다 (~/Downloads/1 set of  DGRHT63(20260513) quotation.pdf)",
+      "조립도 装配图 'DGRHT63-T5-L300-I-S20-F5-N86HB250-156B' A4 1:4 (~/Downloads/With tie bar-DGRHT63-T5-L300-I-S20-F5-N86HB250-156B.PDF)"
+    ],
+    "motor_and_driver": "발주품(0521): NEMA34 86플랜지 폐루프 통합형 스테퍼 TLC86E, DC48V, 정격토크 12 N·m, 브레이크·인코더 내장, 드라이버 통합 EtherCAT. 이전안(0513): 같은 모터에 Leadshine CL86R 드라이버, Modbus RTU/RS485, 인코더 1000ppr, 권장 500rpm 이하",
+    "other": "볼스크루 Ø20, 리밋스위치 2개, IP54, NSK 베어링, 회전방지 기구 있음, 탄소강 본체. 84 세트 견적 $521.50/set (핀 36기보다 많다 — 용도 미확인)"
   }
 }

@@ -228,6 +228,14 @@ def build_job(
                 ", ".join("%s(%s)" % (f, bed.source_of(f)) for f in unverified),
             )
         )
+    if bed.actuator.front_joint == "fork_hinge":
+        warnings.append(
+            "로드 앞단이 U자 포크 힌지다 — **한 축으로만** 돈다. 캡 기울기 검사는 "
+            "허용각을 등방으로 쓰므로 실제보다 관대하다. 2축 기울기가 필요하면 "
+            "핀 캡 쪽에 볼조인트나 짐벌이 따로 있어야 한다"
+        )
+    elif bed.actuator.front_joint == "unknown":
+        warnings.append("로드 앞단 관절 방식을 모른다 — 캡 기울기 검사의 뜻이 불확실하다")
     if not cal.is_measured():
         warnings.append("영점 보정을 안 했다 (measured_at 이 비어 있다) — 전 축 0 mm 로 계산했다")
     if clamped_axes:

@@ -66,19 +66,29 @@ POST /api/machine/job    핀 높이 → 축 명령 + 검사 + CSV
 python adaptive_mold/tools/measure_bed_from_3dm.py
 ```
 
-## 지금 상태 (2026-09-14)
+## 지금 상태 (2026-09-14, 카탈로그 반영 후)
 
-13개 필드 중 4개가 `model`, 9개가 `assumed` 다. `measured` 는 아직 하나도 없다 — **베드가 실물로 없기 때문이다.**
+18개 필드 중 **9개 `datasheet`**, 4개 `model`, 5개 `assumed`. `measured` 는 아직 0개다 — 베드가 실물로 없다.
+
+장비는 **Shenzhen DGR `DGRHT63-T5-L400-U-S20-F5-TLC86E-48V-12-LP`** 다. 근거 문서는 스펙 JSON 의 `_provenance` 에 적어 두었다.
 
 | 필드 | 값 | 출처 |
 |---|---|---|
-| `nx`·`ny`·`spacing_mm` | 6 · 6 · 200.0 | `model` — `test_panels.3dm` 의 블록 인스턴스 36기, 변환 원점 간격 |
-| `actuator.fixed_rise_mm` | 31.5 | `model` — as-drawn 자세의 캡 상단 z. **그 자세가 완전 수축인지는 미확인** |
-| `actuator.stroke_max_mm` | 400.0 | `assumed` — HT63 제원이 아니라 `adaptive_mold_v1` 의 소프트 클램프 기본값 |
-| `origin_corner`·`axis_order` | x0y0 · row_major | `assumed` — 제어반 배선 전이라 선언만 해 둔 것 |
-| 리드·스텝·마이크로스텝·감속비·허용각 | | `assumed` |
+| `actuator.stroke_max_mm` | 400.0 | `datasheet` — 견적 DGR-TM20260521 |
+| `actuator.lead_mm` · `steps_per_rev` · `gear_ratio` | 5.0 · 200 · 1.0 | `datasheet` — 볼스크루 리드 5 / 1.8°·5% / Inline 직결 |
+| `rated_thrust_n` · `rated_speed_mm_s` · `max_rpm` | 5000 · 20.0 · 500 | `datasheet` |
+| `position_accuracy_mm` | 0.01 | `datasheet` — 인코더 1000 ppr |
+| `front_joint` | `fork_hinge` | `datasheet` — **U자 포크 힌지. 볼조인트가 아니다** |
+| `nx`·`ny`·`spacing_mm` | 6 · 6 · 200.0 | `model` |
+| `actuator.fixed_rise_mm` | 31.5 | `model` — as-drawn 캡 상단 z. **완전 수축인지 미확인** |
+| `microsteps` · `max_tilt_deg` · `max_neighbor_delta_mm` · `origin_corner` · `axis_order` | | `assumed` |
 
-모델에서 같이 읽힌 것(스트로크의 상한을 가늠할 재료): 실린더 튜브 길이 **612.0**, 로드 길이 **516.0**, 그려진 자세에서 튜브 위로 나온 로드 **35.0**.
+**카탈로그가 바꾼 것 셋:**
+1. **앞단이 포크 힌지다** — 한 축으로만 돈다. 캡 기울기 검사는 허용각을 등방으로 쓰므로 실제보다 관대하고, job 이 그 경고를 싣는다. 2축 기울기가 필요하면 핀 캡 쪽에 볼조인트나 짐벌이 따로 있어야 한다.
+2. **오차 예산은 분해능이 아니라 위치정밀도다** — 마이크로스텝 양자화 0.0008 mm vs 카탈로그 ±0.01 mm. 분해능을 높여도 소용없다.
+3. **사이클 타임이 생겼다** — 정격 20 mm/s(회전수 한계 500 rpm → 41.7 mm/s 보다 낮아 이쪽이 지배). 수축에서 T3 반구까지 **18.4 s**.
+
+**모델과 발주품이 다르다.** 라이노 모델은 `L300` 도면으로 만들어졌는데 발주는 `L400` 이다 — 100 mm 차이라 `fixed_rise_mm` 도 다시 재야 한다.
 
 측정이 들어오면 JSON 만 고치면 된다. 코드는 그대로다.
 

@@ -75,6 +75,34 @@ class QuantizationCheck:
     max_abs_err_mm: float = 0.0
     rms_err_mm: float = 0.0
     worst_axis: Optional[int] = None
+    #: 카탈로그 위치 정밀도 (mm, ±). 0 이면 모름.
+    position_accuracy_mm: float = 0.0
+
+    @property
+    def dominant(self):
+        # type: () -> str
+        """오차 예산을 누가 쥐고 있는가. 분해능을 고쳐도 소용없는지 알려 준다."""
+        if self.position_accuracy_mm <= 0.0:
+            return "unknown"
+        return (
+            "position_accuracy"
+            if self.position_accuracy_mm >= self.max_abs_err_mm
+            else "quantization"
+        )
+
+
+@dataclass(frozen=True)
+class MoveCheck:
+    """전 축을 수축 상태에서 목표까지 보내는 데 걸리는 시간.
+
+    36축이 동시에 움직이므로 **가장 먼 축**이 시간을 정한다. 속도를 모르면
+    (`speed_mm_s == 0`) 시간도 0 이다 — 지어내지 않는다.
+    """
+
+    max_travel_mm: float = 0.0
+    speed_mm_s: float = 0.0
+    seconds: float = 0.0
+    slowest_axis: Optional[int] = None
 
 
 @dataclass(frozen=True)
@@ -83,6 +111,7 @@ class CheckReport:
     neighbor: NeighborCheck
     tilt: TiltCheck
     quantization: QuantizationCheck
+    move: MoveCheck = field(default_factory=MoveCheck)
 
     @property
     def ok(self):
@@ -104,6 +133,17 @@ class CheckReport:
                 % (t.max_tilt_deg, t.limit_deg, t.margin_deg, len(t.violations)),
                 "양자화    스텝 %.4f mm, 최대오차 %.4f mm (rms %.4f, 최악 축 %s)"
                 % (q.step_mm, q.max_abs_err_mm, q.rms_err_mm, q.worst_axis),
+                "오차예산  위치정밀도 ±%.4f mm — 지배하는 쪽: %s"
+                % (q.position_accuracy_mm, q.dominant),
+                "이송시간  최장 %.1f mm / %.1f mm/s = %.1f s (축 %s)"
+                % (
+                    self.move.max_travel_mm,
+                    self.move.speed_mm_s,
+                    self.move.seconds,
+                    self.move.slowest_axis,
+                )
+                if self.move.speed_mm_s > 0
+                else "이송시간  속도 제원이 없어 못 잰다",
             ]
         )
 
@@ -189,7 +229,22 @@ def check_neighbors(commands, nx, ny, spacing_mm, max_delta_mm, max_tilt_deg):
     )
 
 
-def check_quantization(commands, step_mm):
+def check_move(commands, speed_mm_s):
+    """수축(스트로크 0)에서 목표까지, 가장 먼 축이 정하는 시간."""
+    worst, worst_axis = 0.0, None
+    for c in commands:
+        travel = abs(c.achieved_stroke_mm)
+        if travel > worst:
+            worst, worst_axis = travel, c.axis
+    return MoveCheck(
+        max_travel_mm=worst,
+        speed_mm_s=speed_mm_s,
+        seconds=(worst / speed_mm_s) if speed_mm_s > 0 else 0.0,
+        slowest_axis=worst_axis,
+    )
+
+
+def check_quantization(commands, step_mm, position_accuracy_mm=0.0):
     """명령과 실제 도달 높이의 차. 클램프된 축은 빼고 본다 — 그건 분해능 탓이 아니다."""
     worst, worst_axis, acc, n = 0.0, None, 0.0, 0
     for c in commands:
@@ -205,6 +260,7 @@ def check_quantization(commands, step_mm):
         max_abs_err_mm=worst,
         rms_err_mm=math.sqrt(acc / n) if n else 0.0,
         worst_axis=worst_axis,
+        position_accuracy_mm=position_accuracy_mm,
     )
 
 
@@ -222,5 +278,8 @@ def run_checks(commands, bed):
         stroke=check_stroke(commands, bed.actuator.stroke_max_mm),
         neighbor=neighbor,
         tilt=tilt,
-        quantization=check_quantization(commands, bed.actuator.mm_per_step),
+        quantization=check_quantization(
+            commands, bed.actuator.mm_per_step, bed.actuator.position_accuracy_mm
+        ),
+        move=check_move(commands, bed.actuator.effective_speed_mm_s),
     )

@@ -53,6 +53,18 @@ _ACTUATOR_NUMBERS = (
     "gear_ratio",
     "max_tilt_deg",
 )
+
+#: 없어도 되는 제원. 없으면 0.0(모름)이고, 있으면 양수여야 한다.
+#: 검사 쪽이 0 을 "정보 없음"으로 읽는다 — 조용히 기본값을 지어내지 않는다.
+_ACTUATOR_OPTIONAL = (
+    "rated_thrust_n",
+    "rated_speed_mm_s",
+    "max_rpm",
+    "position_accuracy_mm",
+)
+
+#: 로드 앞단이 핀 캡에 물리는 방식. 기울기 검사의 뜻이 여기서 갈린다.
+FRONT_JOINTS = ("fork_hinge", "ball", "rigid", "unknown")
 _BED_NUMBERS = ("nx", "ny", "spacing_mm", "max_neighbor_delta_mm")
 
 
@@ -78,8 +90,35 @@ class ActuatorSpec:
     microsteps: int
     #: 모터 : 스크루 감속비. 1.0 이면 직결.
     gear_ratio: float
-    #: 핀 캡 볼조인트가 기울 수 있는 최대각 (deg).
+    #: 핀 캡이 기울 수 있는 최대각 (deg). `front_joint` 가 무엇이냐에 따라
+    #: 이 각이 한 축에만 해당할 수도 있다 — 아래 주석 참고.
     max_tilt_deg: float
+
+    #: 정격 추력 (N). 0 이면 모름.
+    rated_thrust_n: float = 0.0
+    #: 정격 이송 속도 (mm/s). 0 이면 모름.
+    rated_speed_mm_s: float = 0.0
+    #: 권장 최고 회전수 (rpm). 0 이면 모름.
+    max_rpm: float = 0.0
+    #: 카탈로그 위치 정밀도 (mm, ±). 0 이면 모름.
+    position_accuracy_mm: float = 0.0
+    #: 로드 앞단 관절. `fork_hinge` 는 **한 축으로만** 돈다 — 핀 베드가 요구하는
+    #: 2축 기울기를 못 낸다. 이 구분이 없으면 기울기 검사가 등방이라고 거짓말한다.
+    front_joint: str = "unknown"
+
+    @property
+    def effective_speed_mm_s(self):
+        # type: () -> float
+        """실제로 낼 수 있는 이송 속도 (mm/s). 정격과 회전수 한계 중 낮은 쪽.
+
+        둘 다 모르면 0 — 검사 쪽이 "시간을 못 잰다"로 읽는다.
+        """
+        limits = []
+        if self.rated_speed_mm_s > 0:
+            limits.append(self.rated_speed_mm_s)
+        if self.max_rpm > 0:
+            limits.append(self.lead_mm * self.max_rpm / 60.0)
+        return min(limits) if limits else 0.0
 
     @property
     def mm_per_step(self):
@@ -111,6 +150,8 @@ class BedSpec:
         """출처를 달 수 있는 필드 이름 전부 (점 표기)."""
         out = list(_BED_NUMBERS) + ["origin_corner", "axis_order"]
         out += ["actuator." + n for n in _ACTUATOR_NUMBERS]
+        out += ["actuator." + n for n in _ACTUATOR_OPTIONAL]
+        out += ["actuator.front_joint"]
         return out
 
     def source_of(self, field_name):
@@ -165,7 +206,13 @@ class BedSpec:
                 "microsteps": a.microsteps,
                 "gear_ratio": a.gear_ratio,
                 "max_tilt_deg": a.max_tilt_deg,
+                "rated_thrust_n": a.rated_thrust_n,
+                "rated_speed_mm_s": a.rated_speed_mm_s,
+                "max_rpm": a.max_rpm,
+                "position_accuracy_mm": a.position_accuracy_mm,
+                "front_joint": a.front_joint,
                 "mm_per_step": a.mm_per_step,
+                "effective_speed_mm_s": a.effective_speed_mm_s,
             },
             "sources": {f: self.source_of(f) for f in self.spec_fields()},
             "notes": {f: self.note_of(f) for f in self.spec_fields() if self.note_of(f)},
@@ -199,6 +246,22 @@ def _positive(value, key, where, integer=False):
     return v
 
 
+def _optional_positive(adoc, key):
+    """없으면 0.0(모름). 있으면 양수여야 한다 — 0 을 적어 넣는 것은 거부한다."""
+    if key not in adoc or adoc[key] is None:
+        return 0.0
+    return _positive(adoc[key], key, "actuator")
+
+
+def _front_joint(adoc):
+    word = str(adoc.get("front_joint", "unknown"))
+    if word not in FRONT_JOINTS:
+        raise SpecError(
+            "actuator.front_joint=%r (가능: %s)" % (word, ", ".join(FRONT_JOINTS))
+        )
+    return word
+
+
 def bed_spec_from_dict(doc):
     # type: (Dict[str, Any]) -> BedSpec
     """dict 에서 BedSpec 을 만든다. 어긋나면 SpecError."""
@@ -218,6 +281,11 @@ def bed_spec_from_dict(doc):
         microsteps=_positive(_req(adoc, "microsteps", "actuator"), "microsteps", "actuator", integer=True),
         gear_ratio=_positive(_req(adoc, "gear_ratio", "actuator"), "gear_ratio", "actuator"),
         max_tilt_deg=_positive(_req(adoc, "max_tilt_deg", "actuator"), "max_tilt_deg", "actuator"),
+        rated_thrust_n=_optional_positive(adoc, "rated_thrust_n"),
+        rated_speed_mm_s=_optional_positive(adoc, "rated_speed_mm_s"),
+        max_rpm=_optional_positive(adoc, "max_rpm"),
+        position_accuracy_mm=_optional_positive(adoc, "position_accuracy_mm"),
+        front_joint=_front_joint(adoc),
     )
 
     corner = str(_req(doc, "origin_corner", "spec"))

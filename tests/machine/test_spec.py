@@ -173,4 +173,6 @@ def test_amv1_grid_is_from_the_model_not_from_a_ruler():
     spec = load_bed_spec(DEFAULT_BED_SPEC_PATH)
     assert spec.source_of("spacing_mm") == "model"
     assert spec.source_of("actuator.fixed_rise_mm") == "model"
-    assert spec.source_of("actuator.stroke_max_mm") == "assumed"
+    # 카탈로그가 온 뒤로 스트로크는 datasheet 다. 아직 안 본 것은 드라이버 설정이다.
+    assert spec.source_of("actuator.stroke_max_mm") == "datasheet"
+    assert spec.source_of("actuator.microsteps") == "assumed"
