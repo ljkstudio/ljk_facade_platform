@@ -35,6 +35,13 @@ import sys
 import tempfile
 import xml.etree.ElementTree as ET
 
+# Windows 한국어 로캘의 콘솔은 cp949 라 한글·em dash 출력에서 죽는다.
+# 게이트 도구가 출력 한 줄 때문에 죽으면 검사 결과를 못 본다 (b0303c5 와 같은 결함).
+try:
+    sys.stdout.reconfigure(encoding="utf-8")
+except Exception:
+    pass
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from rhino_cli import Rhino  # noqa: E402
 
