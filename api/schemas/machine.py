@@ -119,3 +119,28 @@ class BedSpecResponse(BaseModel):
     sources: dict[str, str] = Field(default_factory=dict)
     notes: dict[str, str] = Field(default_factory=dict)
     actuator: dict = Field(default_factory=dict)
+
+
+class FabricabilityRequest(BaseModel):
+    """상류 게이트 요청 — 핀 높이가 이 베드로 만들어지는가."""
+
+    pin_heights: list[float] = Field(default_factory=list)
+    clamp_flags: list[bool] = Field(default_factory=list, description="상류에서 클램프된 핀")
+    bed_spec_path: Optional[str] = None
+
+
+class FabricabilityResponse(BaseModel):
+    """`core.shared.types.FabricabilityCheck` + 어떤 한계로 쟀는지."""
+
+    is_fabricable: bool = True
+    violations: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    max_pin_step_mm: float = 0.0
+    max_pin_step_limit_mm: float = 0.0
+    #: 평평하면 null (무한대는 JSON 에 못 싣는다).
+    min_curvature_radius_mm: Optional[float] = None
+    min_curvature_radius_limit_mm: float = 0.0
+    out_of_bounds_pin_count: int = 0
+    clamped_pin_count: int = 0
+    height_band_mm: list[float] = Field(default_factory=list)
+    bed_fingerprint: str = ""

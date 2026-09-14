@@ -2,10 +2,10 @@
 """실제 AMv1 픽스처를 기계 좌표로 밀어 본다.
 
 여기서 나온 숫자가 M4 의 존재 이유다: **기하 파이프라인이 계산에 성공한
-곡면이 기계 좌표에서는 성형 불가일 수 있다.** 그리고 오늘 저장소에는 그걸
-잡는 검사가 없다 — `FabricabilityCheck` 는 `core/shared/types.py` 에
-dataclass 로 있고 `max_pin_step_mm=50` 이라고 적혀 있지만 **계산하는 코드가
-파이썬에도 C# 에도 없다**(2026-09-14 실측).
+곡면이 기계 좌표에서는 성형 불가일 수 있다.** 그것을 잡는 게이트가
+`FabricabilityCheck` 인데 자료형만 있고 계산이 없었다(J-018 FACT-02).
+구현은 이제 `core/geometry/fabricability.py` 에 있고 한계값은 베드 스펙에서
+내려온다. 라이노 파이프라인(`adaptive_mold/src`)에 배선하는 일만 남았다.
 """
 
 from __future__ import annotations
@@ -69,18 +69,30 @@ def test_hemisphere_clamp_plateau_is_unformable_and_nothing_else_catches_it():
     assert not job.release
 
 
-def test_fabricability_gate_is_still_unimplemented_upstream():
-    """이 주장이 틀리게 되는 날(상류에 검사가 생기는 날) 이 테스트가 깨져야 한다."""
-    import core.shared.types as types
+def test_fabricability_gate_now_exists_and_shares_the_bed_limits():
+    """J-018 FACT-02 는 해소됐다 — 구현이 `core/geometry/fabricability.py` 에 있다."""
+    from core.geometry.fabricability import check_fabricability, limits_from_bed
 
-    assert hasattr(types, "FabricabilityCheck")
+    bed = _bed()
+    lim = limits_from_bed(bed)
+    # 한계가 베드에서 내려온다. types.py 의 박제된 50.0 이 아니다.
+    assert lim.max_pin_step_mm == pytest.approx(bed.max_neighbor_delta_mm)
+    r = check_fabricability(read_heights(_fixture("T1_flat_parallel")), 6, 6, bed.spacing_mm, lim)
+    assert r.is_fabricable
+
+
+def test_gate_is_still_not_wired_into_the_rhino_pipeline():
+    """`adaptive_mold/src` 는 아직 게이트를 안 부른다 — 배선에 라이노가 필요하다.
+
+    배선하는 날 이 테스트가 깨져서 한계값이 두 곳에 생기지 않았는지 보게 한다.
+    """
     src = os.path.join(REPO, "adaptive_mold", "src")
     hits = []
     for path in glob.glob(os.path.join(src, "*.py")):
         with open(path, encoding="utf-8") as f:
-            if "max_pin_step" in f.read():
+            if "fabricability" in f.read():
                 hits.append(os.path.basename(path))
-    assert hits == [], "상류에 핀 단차 검사가 생겼다 — M4 의 검사와 한계값을 맞춰야 한다: %s" % hits
+    assert hits == [], "상류에 배선됐다 — 한계값이 limits_from_bed 한 곳에서만 오는지 확인할 것: %s" % hits
 
 
 def test_quantization_is_not_the_error_budget():
