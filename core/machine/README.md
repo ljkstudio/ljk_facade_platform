@@ -49,15 +49,36 @@ POST /api/machine/job    핀 높이 → 축 명령 + 검사 + CSV
 
 4. **단차와 기울기는 다른 제약이다.** 간격 200 mm 에서 단차 40 mm 는 11.3°(통과)지만 간격 100 mm 면 21.8°로 볼조인트 한계를 넘는다.
 
-5. **`release` 는 셋이 다 서야 True 다** — 스펙에 `assumed` 가 없고, 영점 보정을 쟀고(`measured_at`), 검사 위반이 없을 때. 지금은 첫째부터 안 선다.
+5. **`release` 는 셋이 다 서야 True 다** — 스펙 필드가 전부 `measured`·`datasheet` 이고, 영점 보정을 쟀고(`measured_at`), 검사 위반이 없을 때. 지금은 첫째부터 안 선다.
+
+## 출처 네 낱말
+
+| 낱말 | 뜻 | release 가능 |
+|---|---|---|
+| `measured` | 실물에서 쟀다 | ○ |
+| `datasheet` | 제조사 문서에 있다 | ○ |
+| `model` | 저장된 설계 모델에서 읽었다 | ✕ |
+| `assumed` | 미검증. 형상을 굴리려고 넣은 값 | ✕ |
+
+`model` 이 따로 있는 이유: **설계 의도와 실물은 다르고, 조립 뒤에 어느 쪽이었는지 알아야 한다.** 모델에서 읽는 것은 라이노 없이 된다:
+
+```bash
+python adaptive_mold/tools/measure_bed_from_3dm.py
+```
 
 ## 지금 상태 (2026-09-14)
 
-`hardware/amv1_bed.json` 의 13개 필드 중 **`nx`·`ny`·`spacing_mm` 만 `measured`**(`test_panels.3dm` 의 `Bake` 레이어, 200 mm 피치 36기)이고 나머지는 전부 `assumed` 다. 특히:
+13개 필드 중 4개가 `model`, 9개가 `assumed` 다. `measured` 는 아직 하나도 없다 — **베드가 실물로 없기 때문이다.**
 
-- `actuator.stroke_max_mm = 400` 은 **HT63 제원이 아니라** `adaptive_mold_v1` 의 소프트 클램프 기본값을 가져온 것이다.
-- `actuator.fixed_rise_mm = 150` 은 **안 쟀다.**
-- `origin_corner`·`axis_order` 는 제어반 배선 전이라 선언만 해 둔 것이다.
+| 필드 | 값 | 출처 |
+|---|---|---|
+| `nx`·`ny`·`spacing_mm` | 6 · 6 · 200.0 | `model` — `test_panels.3dm` 의 블록 인스턴스 36기, 변환 원점 간격 |
+| `actuator.fixed_rise_mm` | 31.5 | `model` — as-drawn 자세의 캡 상단 z. **그 자세가 완전 수축인지는 미확인** |
+| `actuator.stroke_max_mm` | 400.0 | `assumed` — HT63 제원이 아니라 `adaptive_mold_v1` 의 소프트 클램프 기본값 |
+| `origin_corner`·`axis_order` | x0y0 · row_major | `assumed` — 제어반 배선 전이라 선언만 해 둔 것 |
+| 리드·스텝·마이크로스텝·감속비·허용각 | | `assumed` |
+
+모델에서 같이 읽힌 것(스트로크의 상한을 가늠할 재료): 실린더 튜브 길이 **612.0**, 로드 길이 **516.0**, 그려진 자세에서 튜브 위로 나온 로드 **35.0**.
 
 측정이 들어오면 JSON 만 고치면 된다. 코드는 그대로다.
 

@@ -219,11 +219,14 @@ def build_job(
     checks = run_checks(commands, bed)
 
     warnings = []
-    assumed = bed.assumed_fields()
-    if assumed:
+    unverified = bed.unverified_fields()
+    if unverified:
         warnings.append(
-            "스펙 미검증(assumed) 필드 %d개 — 실물에 걸기 전에 실측해야 한다: %s"
-            % (len(assumed), ", ".join(assumed))
+            "스펙 미검증 필드 %d개 — 실물에 걸기 전에 실측해야 한다: %s"
+            % (
+                len(unverified),
+                ", ".join("%s(%s)" % (f, bed.source_of(f)) for f in unverified),
+            )
         )
     if not cal.is_measured():
         warnings.append("영점 보정을 안 했다 (measured_at 이 비어 있다) — 전 축 0 mm 로 계산했다")

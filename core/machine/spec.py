@@ -7,11 +7,14 @@ HT63 전동실린더·86 스테퍼의 데이터시트가 아직 없다. 그런 �
 
     measured    실물에서 쟀다
     datasheet   제조사 문서에 있다
+    model       저장된 설계 모델에서 읽었다 (`tools/measure_bed_from_3dm.py`).
+                설계 의도이지 실물이 아니다 — 조립 뒤 measured 로 덮는다
     assumed     미검증. 형상을 굴리려고 넣은 값
 
 **출처를 안 적은 필드는 `assumed` 로 떨어진다** — 모르는 것을 아는 것으로
-승격시키지 않는 방향이다. `assumed` 가 하나라도 있으면 `is_release_ready()`
-가 False 이고, job 산출물이 그 목록을 싣고 다닌다.
+승격시키지 않는 방향이다. 실물에 걸어도 되는 것은 `measured`·`datasheet`
+뿐이고, 나머지가 하나라도 있으면 `is_release_ready()` 가 False 이며 job
+산출물이 그 목록을 싣고 다닌다.
 
 지문(`fingerprint`)은 값뿐 아니라 **출처까지** 먹는다. 같은 400 mm 라도
 "카탈로그에서 봤다"와 "그냥 그럴 것이다"는 다른 근거이고, 그 차이로 만든
@@ -29,7 +32,10 @@ from typing import Any, Dict, List
 from core.machine.addressing import AXIS_ORDERS, ORIGIN_CORNERS
 
 #: 출처로 인정하는 낱말. 이 밖의 낱말은 오타이거나 새 개념이다 — 둘 다 오류.
-SOURCE_WORDS = ("measured", "datasheet", "assumed")
+SOURCE_WORDS = ("measured", "datasheet", "model", "assumed")
+
+#: 실물에 걸어도 되는 출처. 나머지는 release 를 막는다.
+RELEASE_SOURCES = ("measured", "datasheet")
 
 #: 출처를 안 적었을 때 떨어지는 자리.
 UNKNOWN_SOURCE = "assumed"
@@ -126,10 +132,17 @@ class BedSpec:
         """아직 미검증인 필드 목록. 비어야 실물에 쓸 수 있다."""
         return [f for f in self.spec_fields() if self.source_of(f) == UNKNOWN_SOURCE]
 
+    def unverified_fields(self):
+        # type: () -> List[str]
+        """실물 근거가 없는 필드 목록 (`assumed` + `model`)."""
+        return [
+            f for f in self.spec_fields() if self.source_of(f) not in RELEASE_SOURCES
+        ]
+
     def is_release_ready(self):
         # type: () -> bool
-        """가정이 하나도 없는가."""
-        return not self.assumed_fields()
+        """실물 근거 없는 필드가 하나도 없는가."""
+        return not self.unverified_fields()
 
     # ── 지문 ────────────────────────────────────────────────
     def as_dict(self):

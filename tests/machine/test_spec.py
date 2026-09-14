@@ -150,3 +150,27 @@ def test_repo_ships_an_amv1_bed_spec():
     # 데이터시트가 아직 없다. 그 사실이 파일에 남아 있어야 한다.
     assert spec.assumed_fields(), "미검증 필드가 없다고 주장하려면 출처를 적어야 한다"
     assert not spec.is_release_ready()
+
+
+def test_model_source_is_not_release_worthy(tmp_path):
+    """설계 모델에서 읽은 값은 가정보다는 낫지만 실물 근거는 아니다."""
+    every = {f: "model" for f in load_bed_spec(_minimal(tmp_path)).spec_fields()}
+    spec = load_bed_spec(_minimal(tmp_path, _sources=every))
+    assert spec.assumed_fields() == []          # 지어낸 값은 하나도 없고
+    assert spec.unverified_fields()             # 그래도 실물 근거는 없다
+    assert not spec.is_release_ready()
+
+
+def test_datasheet_counts_as_verified(tmp_path):
+    every = {f: "datasheet" for f in load_bed_spec(_minimal(tmp_path)).spec_fields()}
+    spec = load_bed_spec(_minimal(tmp_path, _sources=every))
+    assert spec.unverified_fields() == []
+    assert spec.is_release_ready()
+
+
+def test_amv1_grid_is_from_the_model_not_from_a_ruler():
+    """베드가 아직 실물로 없다. 격자를 measured 라고 부르면 거짓말이다."""
+    spec = load_bed_spec(DEFAULT_BED_SPEC_PATH)
+    assert spec.source_of("spacing_mm") == "model"
+    assert spec.source_of("actuator.fixed_rise_mm") == "model"
+    assert spec.source_of("actuator.stroke_max_mm") == "assumed"

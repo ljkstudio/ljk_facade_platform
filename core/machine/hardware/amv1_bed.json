@@ -7,9 +7,9 @@
   "origin_corner": "x0y0",
   "axis_order": "row_major",
   "actuator": {
-    "model": "HT63 electric cylinder + 86 stepper",
+    "model": "HT63 electric cylinder + 86HSE12N stepper",
     "stroke_max_mm": 400.0,
-    "fixed_rise_mm": 150.0,
+    "fixed_rise_mm": 31.5,
     "lead_mm": 5.0,
     "steps_per_rev": 200,
     "microsteps": 8,
@@ -17,21 +17,22 @@
     "max_tilt_deg": 12.0
   },
   "_sources": {
-    "nx": "measured",
-    "ny": "measured",
-    "spacing_mm": "measured"
+    "nx": "model",
+    "ny": "model",
+    "spacing_mm": "model",
+    "actuator.fixed_rise_mm": "model"
   },
   "_notes": {
-    "nx": "test_panels.3dm 의 Bake 레이어 — 200 mm 피치 36기가 블록 인스턴스로 들어 있다",
+    "nx": "test_panels.3dm 의 Bake 레이어 블록 인스턴스 36기. tools/measure_bed_from_3dm.py 로 재현 가능",
     "ny": "같음",
-    "spacing_mm": "같음. adaptive_mold_v1 의 기본값 spacing=200 과 일치한다",
+    "spacing_mm": "같음 — 인스턴스 변환 원점의 x·y 간격이 전부 200.0 (바운딩박스 중심으로 재면 안 된다, 몸체가 비대칭이다)",
     "max_neighbor_delta_mm": "미검증. 탄성 중간층이 아직 안 정해졌다 — J-004 의 V 방향 처짐과 같이 결정할 값",
     "origin_corner": "미검증. 제어반 배선 전이라 선언만 해 둔 것이다",
     "axis_order": "미검증. 같음",
-    "actuator.stroke_max_mm": "미검증. adaptive_mold_v1 의 소프트 클램프 기본값 400 을 그대로 가져왔을 뿐 HT63 제원이 아니다",
-    "actuator.fixed_rise_mm": "미검증. 수축 상태 핀 상단 높이를 아직 안 쟀다. 이 값이 틀리면 36핀이 전부 같은 양 어긋난다",
+    "actuator.stroke_max_mm": "미검증. adaptive_mold_v1 의 소프트 클램프 기본값 400 을 가져왔을 뿐 HT63 제원이 아니다. 모델에서 읽히는 것: 실린더 튜브 길이 612.0, 로드 길이 516.0 — 스트로크는 이 둘의 함수지만 내부 구조를 모른다",
+    "actuator.fixed_rise_mm": "모델의 as-drawn 자세에서 캡 상단이 z=+31.5 (격자 기준면 z=0). 같은 자세에서 로드가 튜브 위로 35.0 나와 있다 — 이 자세가 완전 수축인지는 미확인이라 measured 가 아니라 model 이다",
     "actuator.lead_mm": "미검증. 볼스크루 리드 추정",
-    "actuator.steps_per_rev": "미검증. 1.8도 스테퍼 가정",
+    "actuator.steps_per_rev": "미검증. 86HSE12N 을 1.8도로 가정",
     "actuator.microsteps": "미검증. 드라이버 설정을 아직 안 봤다",
     "actuator.gear_ratio": "미검증. 직결 가정",
     "actuator.max_tilt_deg": "미검증. 핀 캡 볼조인트 허용각 추정"

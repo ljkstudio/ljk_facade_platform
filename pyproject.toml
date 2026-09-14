@@ -10,7 +10,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0", "httpx>=0.27.0"]
+dev = ["pytest>=8.0", "httpx>=0.27.0", "rhino3dm>=8.0"]  # rhino3dm: 라이노 없이 .3dm 읽기
 
 [tool.setuptools.packages.find]
 include = ["api*", "core*", "gh_components*"]

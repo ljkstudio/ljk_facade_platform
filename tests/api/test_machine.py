@@ -25,16 +25,20 @@ def test_bed_endpoint_reports_sources_not_just_numbers():
     assert r.status_code == 200
     body = r.json()
     assert body["nx"] == 6 and body["ny"] == 6
-    assert body["sources"]["spacing_mm"] == "measured"
-    assert body["sources"]["actuator.fixed_rise_mm"] == "assumed"
+    # 베드가 아직 실물로 없다 — 격자는 저장된 모델에서 읽은 설계값이다
+    assert body["sources"]["spacing_mm"] == "model"
+    assert body["sources"]["actuator.fixed_rise_mm"] == "model"
+    assert body["sources"]["actuator.lead_mm"] == "assumed"
     assert body["release_ready"] is False
     assert body["assumed_fields"]
     assert "axis 0" in body["addressing"]
 
 
-def test_bed_notes_explain_why_a_field_is_assumed():
+def test_bed_notes_explain_why_a_field_is_unverified():
     body = client.get("/api/machine/bed").json()
-    assert "미검증" in body["notes"]["actuator.fixed_rise_mm"]
+    assert "미검증" in body["notes"]["actuator.lead_mm"]
+    # model 인 필드는 왜 measured 가 아닌지가 적혀 있어야 한다
+    assert "미확인" in body["notes"]["actuator.fixed_rise_mm"]
 
 
 def test_job_endpoint_returns_one_command_per_axis():
@@ -75,7 +79,7 @@ def test_calibration_reaches_the_commands():
     r = client.post(
         "/api/machine/job",
         json={
-            "pin_heights": [250.0] * 36,
+            "pin_heights": [131.5] * 36,
             "calibration": {
                 "zero_offset_mm": {"0": 2.0},
                 "measured_at": "2026-09-14",
@@ -86,7 +90,7 @@ def test_calibration_reaches_the_commands():
     body = r.json()
     a0 = body["commands"][0]
     assert a0["zero_offset_mm"] == 2.0
-    assert a0["requested_stroke_mm"] == 98.0   # 250 - fixed_rise 150 - offset 2
+    assert a0["requested_stroke_mm"] == 98.0   # 131.5 - fixed_rise 31.5 - offset 2
     # 스펙이 아직 미검증이라 보정을 해도 release 는 아니다
     assert body["release"] is False
 
