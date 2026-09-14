@@ -83,6 +83,13 @@ v1 은 `row_major` (ix 가 빠르게 도는 순서)를 기본으로 두고, `ser
 | 7 | CLI (`python -m core.machine`) | 라이노 없이 픽스처로 job 을 뽑는다 |
 | 8 | 저널 J-018 · 지시서 갱신 | 기각한 대안·재발 조건 |
 
+**2026-09-14 완료.** Task 1~8 전부. 더한 것 둘:
+- `adaptive_mold/tools/measure_bed_from_3dm.py` — `rhino3dm` 으로 저장본에서
+  치수를 읽는다. 라이노 인스턴스가 다른 프로젝트에 잡혀 있어도 된다.
+- 출처 낱말 `model` — 설계 모델에서 읽은 값. `measured` 와 `assumed` 사이.
+
+막힌 것은 [`docs/blocked-needs-rhino-or-hardware.md`](../../blocked-needs-rhino-or-hardware.md).
+
 ## 이 계획이 다루지 않는 것
 
 - **성형력·토크.** 소재 물성 실측 전에는 안 한다 (J-014 DECISION-05).
