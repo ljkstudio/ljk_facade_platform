@@ -95,6 +95,11 @@ def main(argv=None):
         metavar="JOB.JSON",
         help="이미 만들어진 job 파일을 검증한다 (구조·산술·지문). 다른 인자는 무시",
     )
+    ap.add_argument(
+        "--envelope",
+        action="store_true",
+        help="이 베드로 만들 수 있는 곡률 (구면·원통·안장) 과 캡 허용각 민감도",
+    )
     ap.add_argument("--spec", default=DEFAULT_BED_SPEC_PATH, help="베드 스펙 JSON")
     ap.add_argument("--calibration", default=None, help="영점 보정표 JSON")
     ap.add_argument("--grid-order", default=DEFAULT_GRID_ORDER, help="입력 목록이 격자를 도는 순서")
@@ -174,6 +179,22 @@ def main(argv=None):
             else:
                 print("[PASS] %s" % path)
         return 1 if bad else 0
+
+    if args.envelope:
+        from core.geometry.envelope import describe as describe_envelope, sensitivity
+
+        bed = load_bed_spec(args.spec)
+        print(describe_envelope(bed))
+        print("")
+        print("캡 허용각을 바꾸면 (구면 최소 반경) — **재료·관절을 고르는 표**")
+        for tilt, radius, depth, binding in sensitivity(bed):
+            print(
+                "  %4.0f°   %7s mm   깊이 %5.1f mm   걸리는 것 %s"
+                % (tilt, "%.0f" % radius if radius else "—", depth, binding)
+            )
+        print("")
+        print("관절만 좋게 해도 이웃 단차 한계가 넘겨받는 지점에서 멈춘다 — 둘을 같이 올려야 한다.")
+        return 0
 
     if args.commission:
         bed = load_bed_spec(args.spec)
