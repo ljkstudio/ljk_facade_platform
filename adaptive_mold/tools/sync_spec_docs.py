@@ -67,12 +67,18 @@ _LABEL = {
     "actuator.max_rpm": "권장 최고 회전수 (rpm)",
     "actuator.position_accuracy_mm": "위치 정밀도 (± mm)",
     "actuator.front_joint": "로드 앞단 관절",
+    "motion.fault_response": "이상 시 나머지 축",
+    "motion.homing_speed_ratio": "원점 복귀 속도 비율",
+    "motion.homing_backoff_mm": "원점 되물림 (mm)",
+    "motion.homing_order": "원점 복귀 단위",
+    "motion.accel_time_s": "정격 속도까지 (s)",
 }
 
 
 def _value(spec, field_name):
-    if field_name.startswith("actuator."):
-        return getattr(spec.actuator, field_name.split(".", 1)[1])
+    if "." in field_name:
+        group, leaf = field_name.split(".", 1)
+        return getattr(getattr(spec, group), leaf)
     return getattr(spec, field_name)
 
 

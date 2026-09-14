@@ -92,9 +92,9 @@ python adaptive_mold/tools/measure_bed_from_3dm.py
 
 <!-- spec-table:begin -->
 
-장비 **DGRHT63-T5-L400-U-S20-F5-TLC86E-48V-12-LP** — 베드 스펙 지문 `0c14c04fd24df371`.
+장비 **DGRHT63-T5-L400-U-S20-F5-TLC86E-48V-12-LP** — 베드 스펙 지문 `1313fec39c42724f`.
 
-필드 18개 중 **실물 근거 9개**(measured 0 · datasheet 9), 나머지 9개(model 4 · assumed 5).
+필드 23개 중 **실물 근거 12개**(measured 0 · datasheet 9 · policy 3), 나머지 11개(model 4 · assumed 7).
 `release` 가능: **아니오**
 
 | 필드 | 값 | 출처 | 근거 |
@@ -117,6 +117,11 @@ python adaptive_mold/tools/measure_bed_from_3dm.py
 | `권장 최고 회전수 (rpm)` | 500 | `datasheet` | DGR-TM20260513 p.1 'Suggest use rotation speed: under 500rpm' → 리드 5 mm 로 41.7 mm/s. 정격 … |
 | `위치 정밀도 (± mm)` | 0.01 | `datasheet` | DGR-TM20260521 p.1 'Position accuracy: ±0.01mm'. 인코더 1000ppr(DGR-TM20260513) |
 | `로드 앞단 관절` | fork_hinge | `datasheet` | DGR-TM20260521 p.1 'Front end: U-shaped fork hinge, front flange' — 포크 힌지는 한 축으로만 돈다 |
+| `이상 시 나머지 축` | stop_all | `policy` | 정한 값(policy). 가장 보수적인 쪽을 기본으로 둔다 — 한 축이 멈췄는데 나머지가 목표까지 가면 그 축만 남고 판이 기울어 중간층과 시트가 뒤틀린다. … |
+| `원점 복귀 속도 비율` | 0.25 | `policy` | 정한 값(policy). 정격의 1/4. 절대값이 아니라 비율로 두어 정격이 바뀌어도 '천천히 간다'는 뜻이 유지되게 했다. 스토퍼를 치는 동작이므로 정격으로… |
+| `원점 되물림 (mm)` | 2 | `assumed` | 미검증. 리밋 스위치를 친 뒤 되물러나는 거리. 스위치 히스테리시스를 모르므로 2 mm 는 가정이다 — 드라이버 설정을 볼 때 같이 확인할 것 |
+| `원점 복귀 단위` | all_at_once | `policy` | 정한 값(policy). 전 축 동시. 리밋 스위치가 축마다 따로 있으므로(견적 0521 'With limit switches x 2') 나눠 돌 이유가 없다… |
+| `정격 속도까지 (s)` | 0.5 | `assumed` | 미검증. 정격 속도(20 mm/s)까지 0.5 s → 40 mm/s². 카탈로그에 가감속이 없어 넣은 자리표시다. **가속도를 직접 적지 않고 시간으로 둔 이… |
 
 파생값: 스텝당 **0.003125 mm**, 실효 이송 속도 **20.0 mm/s**.
 

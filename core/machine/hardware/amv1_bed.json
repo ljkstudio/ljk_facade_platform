@@ -34,7 +34,12 @@
     "actuator.rated_speed_mm_s": "datasheet",
     "actuator.max_rpm": "datasheet",
     "actuator.position_accuracy_mm": "datasheet",
-    "actuator.front_joint": "datasheet"
+    "actuator.front_joint": "datasheet",
+    "motion.fault_response": "policy",
+    "motion.homing_order": "policy",
+    "motion.homing_speed_ratio": "policy",
+    "motion.homing_backoff_mm": "assumed",
+    "motion.accel_time_s": "assumed"
   },
   "_notes": {
     "nx": "test_panels.3dm 의 Bake 레이어 블록 인스턴스 36기. tools/measure_bed_from_3dm.py 로 재현 가능",
@@ -54,7 +59,12 @@
     "actuator.rated_speed_mm_s": "DGR-TM20260521 p.1 'Rated speed: 20mm/s'",
     "actuator.max_rpm": "DGR-TM20260513 p.1 'Suggest use rotation speed: under 500rpm' → 리드 5 mm 로 41.7 mm/s. 정격 20 mm/s 가 더 낮아 그쪽이 이긴다",
     "actuator.position_accuracy_mm": "DGR-TM20260521 p.1 'Position accuracy: ±0.01mm'. 인코더 1000ppr(DGR-TM20260513)",
-    "actuator.front_joint": "DGR-TM20260521 p.1 'Front end: U-shaped fork hinge, front flange' — 포크 힌지는 한 축으로만 돈다"
+    "actuator.front_joint": "DGR-TM20260521 p.1 'Front end: U-shaped fork hinge, front flange' — 포크 힌지는 한 축으로만 돈다",
+    "motion.fault_response": "정한 값(policy). 가장 보수적인 쪽을 기본으로 둔다 — 한 축이 멈췄는데 나머지가 목표까지 가면 그 축만 남고 판이 기울어 중간층과 시트가 뒤틀린다. 다른 선택은 명시적으로 적어야 한다",
+    "motion.homing_order": "정한 값(policy). 전 축 동시. 리밋 스위치가 축마다 따로 있으므로(견적 0521 'With limit switches x 2') 나눠 돌 이유가 없다. 전원 용량이 모자라면 row_by_row 로 내린다",
+    "motion.homing_speed_ratio": "정한 값(policy). 정격의 1/4. 절대값이 아니라 비율로 두어 정격이 바뀌어도 '천천히 간다'는 뜻이 유지되게 했다. 스토퍼를 치는 동작이므로 정격으로 갈 이유가 없다",
+    "motion.homing_backoff_mm": "미검증. 리밋 스위치를 친 뒤 되물러나는 거리. 스위치 히스테리시스를 모르므로 2 mm 는 가정이다 — 드라이버 설정을 볼 때 같이 확인할 것",
+    "motion.accel_time_s": "미검증. 정격 속도(20 mm/s)까지 0.5 s → 40 mm/s². 카탈로그에 가감속이 없어 넣은 자리표시다. **가속도를 직접 적지 않고 시간으로 둔 이유**: 정격이 바뀌면 같은 가속도의 뜻이 달라진다. 이 값이 있으면 이동 시간이 등속 추정보다 길게 나온다 — 사이클 타임을 낙관하지 않는 쪽이다"
   },
   "_provenance": {
     "vendor": "Shenzhen DGR Electric Cylinder Technology Co., Ltd",
@@ -66,5 +76,12 @@
     ],
     "motor_and_driver": "발주품(0521): NEMA34 86플랜지 폐루프 통합형 스테퍼 TLC86E, DC48V, 정격토크 12 N·m, 브레이크·인코더 내장, 드라이버 통합 EtherCAT. 이전안(0513): 같은 모터에 Leadshine CL86R 드라이버, Modbus RTU/RS485, 인코더 1000ppr, 권장 500rpm 이하",
     "other": "볼스크루 Ø20, 리밋스위치 2개, IP54, NSK 베어링, 회전방지 기구 있음, 탄소강 본체. 84 세트 견적 $521.50/set (핀 36기보다 많다 — 용도 미확인)"
+  },
+  "motion": {
+    "fault_response": "stop_all",
+    "homing_speed_ratio": 0.25,
+    "homing_backoff_mm": 2.0,
+    "homing_order": "all_at_once",
+    "accel_time_s": 0.5
   }
 }

@@ -9,6 +9,8 @@ HT63 전동실린더·86 스테퍼의 데이터시트가 아직 없다. 그런 �
     datasheet   제조사 문서에 있다
     model       저장된 설계 모델에서 읽었다 (`tools/measure_bed_from_3dm.py`).
                 설계 의도이지 실물이 아니다 — 조립 뒤 measured 로 덮는다
+    policy      **우리가 정한 것.** 측정 대상이 아니다 — 안전 거동처럼 재는
+                것이 아니라 고르는 값. assumed 로 두면 영원히 미검증으로 남는다
     assumed     미검증. 형상을 굴리려고 넣은 값
 
 **출처를 안 적은 필드는 `assumed` 로 떨어진다** — 모르는 것을 아는 것으로
@@ -32,10 +34,23 @@ from typing import Any, Dict, List
 from core.machine.addressing import AXIS_ORDERS, ORIGIN_CORNERS
 
 #: 출처로 인정하는 낱말. 이 밖의 낱말은 오타이거나 새 개념이다 — 둘 다 오류.
-SOURCE_WORDS = ("measured", "datasheet", "model", "assumed")
+SOURCE_WORDS = ("measured", "datasheet", "model", "policy", "assumed")
 
 #: 실물에 걸어도 되는 출처. 나머지는 release 를 막는다.
-RELEASE_SOURCES = ("measured", "datasheet")
+#: `policy` 가 여기 있는 이유: 정해 놓은 값에는 더 잴 것이 없다.
+RELEASE_SOURCES = ("measured", "datasheet", "policy")
+
+#: 한 축이 이상을 내면 나머지를 어떻게 할 것인가.
+#: **첫 항목이 기본값이고 가장 보수적이다.** 한 축이 멈췄는데 나머지가 가면
+#: 그 축만 남겨두고 판이 기울어 몰드가 뒤틀린다.
+FAULT_RESPONSES = (
+    "stop_all",                       # 전 축 즉시 정지 (기본)
+    "hold_faulted_continue_others",   # 이상 축만 세우고 나머지는 목표까지
+    "continue_all",                   # 무시하고 전부 진행
+)
+
+#: 원점 복귀를 어떤 단위로 도는가.
+HOMING_ORDERS = ("all_at_once", "row_by_row", "one_at_a_time")
 
 #: 출처를 안 적었을 때 떨어지는 자리.
 UNKNOWN_SOURCE = "assumed"
@@ -66,6 +81,14 @@ _ACTUATOR_OPTIONAL = (
 #: 로드 앞단이 핀 캡에 물리는 방식. 기울기 검사의 뜻이 여기서 갈린다.
 FRONT_JOINTS = ("fork_hinge", "ball", "rigid", "unknown")
 _BED_NUMBERS = ("nx", "ny", "spacing_mm", "max_neighbor_delta_mm")
+
+_MOTION_FIELDS = (
+    "fault_response",
+    "homing_speed_ratio",
+    "homing_backoff_mm",
+    "homing_order",
+    "accel_time_s",
+)
 
 
 class SpecError(ValueError):
@@ -128,6 +151,50 @@ class ActuatorSpec:
 
 
 @dataclass(frozen=True)
+class MotionSpec:
+    """움직임과 안전에 관한 약속. **재는 값이 아니라 정하는 값이 섞여 있다.**"""
+
+    #: 한 축이 이상을 낼 때 나머지의 거동. 기본은 가장 보수적인 `stop_all`.
+    fault_response: str = FAULT_RESPONSES[0]
+    #: 원점 복귀 속도 = 정격 × 이 비율. **절대값이 아니라 비율로 둔다** —
+    #: 정격이 바뀌어도 "천천히 간다"는 뜻이 유지된다.
+    homing_speed_ratio: float = 0.25
+    #: 리밋 스위치를 친 뒤 되물러나는 거리 (mm).
+    homing_backoff_mm: float = 2.0
+    homing_order: str = HOMING_ORDERS[0]
+    #: 정격 속도까지 걸리는 시간 (s). **가속도를 직접 적지 않는다** —
+    #: 정격이 바뀌면 뜻이 흔들린다. 0 이면 모름(등속으로 본다).
+    accel_time_s: float = 0.0
+
+    #: 이 값들을 mm/s 로 펴려면 액추에이터 속도가 필요하다.
+    _rated_speed_mm_s: float = 0.0
+
+    @property
+    def homing_speed_mm_s(self):
+        # type: () -> float
+        return self._rated_speed_mm_s * self.homing_speed_ratio
+
+    @property
+    def accel_mm_s2(self):
+        # type: () -> float
+        """가속도 (mm/s²). 0 이면 모름 — 등속으로 봐야 한다."""
+        if self.accel_time_s <= 0.0 or self._rated_speed_mm_s <= 0.0:
+            return 0.0
+        return self._rated_speed_mm_s / self.accel_time_s
+
+    def as_dict(self):
+        return {
+            "fault_response": self.fault_response,
+            "homing_speed_ratio": self.homing_speed_ratio,
+            "homing_speed_mm_s": self.homing_speed_mm_s,
+            "homing_backoff_mm": self.homing_backoff_mm,
+            "homing_order": self.homing_order,
+            "accel_time_s": self.accel_time_s,
+            "accel_mm_s2": self.accel_mm_s2,
+        }
+
+
+@dataclass(frozen=True)
 class BedSpec:
     """핀 베드 한 대."""
 
@@ -140,6 +207,7 @@ class BedSpec:
     origin_corner: str
     axis_order: str
     actuator: ActuatorSpec
+    motion: MotionSpec = field(default_factory=MotionSpec)
     sources: Dict[str, str] = field(default_factory=dict)
     #: 필드별 근거 한 줄 (어느 문서·어느 모델에서 왔는가). 지문에 들어간다.
     notes: Dict[str, str] = field(default_factory=dict)
@@ -152,6 +220,7 @@ class BedSpec:
         out += ["actuator." + n for n in _ACTUATOR_NUMBERS]
         out += ["actuator." + n for n in _ACTUATOR_OPTIONAL]
         out += ["actuator.front_joint"]
+        out += ["motion." + n for n in _MOTION_FIELDS]
         return out
 
     def source_of(self, field_name):
@@ -214,6 +283,7 @@ class BedSpec:
                 "mm_per_step": a.mm_per_step,
                 "effective_speed_mm_s": a.effective_speed_mm_s,
             },
+            "motion": self.motion.as_dict(),
             "sources": {f: self.source_of(f) for f in self.spec_fields()},
             "notes": {f: self.note_of(f) for f in self.spec_fields() if self.note_of(f)},
         }
@@ -244,6 +314,46 @@ def _positive(value, key, where, integer=False):
     if integer and float(value) != v:
         raise SpecError("%s.%s 는 정수여야 한다: %r" % (where, key, value))
     return v
+
+
+def _motion_from_dict(doc, rated_speed):
+    """`motion` 블록. 없으면 **보수적인 기본값**으로 떨어진다."""
+    mdoc = doc.get("motion") or {}
+    if not isinstance(mdoc, dict):
+        raise SpecError("motion 은 객체여야 한다")
+
+    fault = str(mdoc.get("fault_response", FAULT_RESPONSES[0]))
+    if fault not in FAULT_RESPONSES:
+        raise SpecError(
+            "motion.fault_response=%r (가능: %s)" % (fault, ", ".join(FAULT_RESPONSES))
+        )
+    order = str(mdoc.get("homing_order", HOMING_ORDERS[0]))
+    if order not in HOMING_ORDERS:
+        raise SpecError(
+            "motion.homing_order=%r (가능: %s)" % (order, ", ".join(HOMING_ORDERS))
+        )
+
+    ratio = mdoc.get("homing_speed_ratio", 0.25)
+    try:
+        ratio = float(ratio)
+    except (TypeError, ValueError):
+        raise SpecError("motion.homing_speed_ratio 가 숫자가 아니다: %r" % (ratio,))
+    if not (0.0 < ratio <= 1.0):
+        raise SpecError(
+            "motion.homing_speed_ratio 는 0 초과 1 이하여야 한다: %r — "
+            "원점 복귀가 정격보다 빠를 이유가 없다" % (ratio,)
+        )
+
+    backoff = _optional_positive(mdoc, "homing_backoff_mm")
+    accel_time = _optional_positive(mdoc, "accel_time_s")
+    return MotionSpec(
+        fault_response=fault,
+        homing_speed_ratio=ratio,
+        homing_backoff_mm=backoff if backoff > 0 else 2.0,
+        homing_order=order,
+        accel_time_s=accel_time,
+        _rated_speed_mm_s=rated_speed,
+    )
 
 
 def _optional_positive(adoc, key):
@@ -308,6 +418,7 @@ def bed_spec_from_dict(doc):
         origin_corner=corner,
         axis_order=order,
         actuator=actuator,
+        motion=_motion_from_dict(doc, actuator.effective_speed_mm_s),
         sources={},
     )
 
