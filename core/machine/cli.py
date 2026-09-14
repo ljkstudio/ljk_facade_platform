@@ -15,7 +15,7 @@ import json
 import sys
 
 from core.machine.calibration import load_calibration
-from core.machine.export import job_to_csv, write_job
+from core.machine.export import jobs_to_csv, write_job
 from core.machine.job import DEFAULT_GRID_ORDER, build_job
 from core.machine.poses import PoseError, build_sequence
 from core.machine.spec import DEFAULT_BED_SPEC_PATH, load_bed_spec
@@ -116,8 +116,7 @@ def main(argv=None):
             print("wrote     %s" % json_path)
             print("wrote     %s" % csv_path)
     else:
-        for job in jobs:
-            sys.stdout.write(job_to_csv(job))
+        sys.stdout.write(jobs_to_csv(jobs))
 
     return 0 if all(j.checks.ok for j in jobs) else 1
 

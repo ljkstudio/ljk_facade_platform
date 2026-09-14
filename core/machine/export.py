@@ -31,6 +31,7 @@ CSV_COLUMNS = (
     "achieved_stroke_mm",
     "achieved_pin_height_mm",
     "error_mm",
+    "pass_index",
 )
 
 
@@ -39,12 +40,11 @@ def job_to_json(job, indent=2):
     return json.dumps(job.as_dict(), ensure_ascii=False, indent=indent, sort_keys=True) + "\n"
 
 
-def job_to_csv(job):
-    # type: (object) -> str
-    lines = [",".join(CSV_COLUMNS)]
+def _rows(job):
     for command in job.commands:
         row = command.as_row()
         row["job_hash"] = job.job_hash
+        row["pass_index"] = job.pass_index
         cells = []
         for key in CSV_COLUMNS:
             value = row[key]
@@ -54,7 +54,24 @@ def job_to_csv(job):
                 cells.append("%.4f" % value)
             else:
                 cells.append(str(value))
-        lines.append(",".join(cells))
+        yield ",".join(cells)
+
+
+def job_to_csv(job):
+    # type: (object) -> str
+    return jobs_to_csv([job])
+
+
+def jobs_to_csv(jobs):
+    # type: (list) -> str
+    """여러 벌을 **표 하나**로. 머리글은 한 번만 나온다.
+
+    벌마다 CSV 를 만들어 이어 붙이면 머리글이 중간에 또 나와 파서가 깨진다.
+    그래서 벌 구분은 줄이 아니라 `pass_index` **열**이 한다.
+    """
+    lines = [",".join(CSV_COLUMNS)]
+    for job in jobs:
+        lines.extend(_rows(job))
     return "\n".join(lines) + "\n"
 
 

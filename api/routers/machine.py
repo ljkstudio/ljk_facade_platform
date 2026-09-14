@@ -18,7 +18,7 @@ from api.schemas.machine import (
 )
 from core.machine.addressing import describe
 from core.machine.calibration import Calibration, CalibrationError
-from core.machine.export import job_to_csv
+from core.machine.export import job_to_csv  # noqa: F401
 from core.machine.job import JobError, build_job
 from core.machine.spec import DEFAULT_BED_SPEC_PATH, SpecError, load_bed_spec
 

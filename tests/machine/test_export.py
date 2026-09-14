@@ -105,3 +105,31 @@ def test_measured_calibration_reaches_the_file(tmp_path):
     doc = json.loads(job_to_json(job))
     assert doc["calibration"]["measured_at"] == "2026-09-14"
     assert doc["calibration"]["zero_offset_mm"]["0"] == pytest.approx(0.4)
+
+
+def test_multiple_passes_share_one_header():
+    """벌마다 CSV 를 이어 붙이면 머리글이 중간에 또 나와 파서가 깨진다."""
+    from core.machine.export import jobs_to_csv
+    from core.machine.poses import build_sequence
+    from core.machine.spec import DEFAULT_BED_SPEC_PATH, load_bed_spec
+
+    b = load_bed_spec(DEFAULT_BED_SPEC_PATH)
+    jobs = build_sequence(b, [200.0] * 36, receive_height_mm=200.0)
+    text = jobs_to_csv(jobs)
+    lines = text.strip().splitlines()
+    assert lines[0].startswith("job_hash,")
+    assert len(lines) == 1 + 72
+    assert sum(1 for ln in lines if ln.startswith("job_hash,")) == 1
+
+
+def test_pass_index_column_separates_the_passes():
+    from core.machine.export import CSV_COLUMNS, jobs_to_csv
+    from core.machine.poses import build_sequence
+    from core.machine.spec import DEFAULT_BED_SPEC_PATH, load_bed_spec
+
+    b = load_bed_spec(DEFAULT_BED_SPEC_PATH)
+    jobs = build_sequence(b, [200.0] * 36, receive_height_mm=200.0)
+    idx = CSV_COLUMNS.index("pass_index")
+    values = [ln.split(",")[idx] for ln in jobs_to_csv(jobs).strip().splitlines()[1:]]
+    assert values.count("0") == 36
+    assert values.count("1") == 36
