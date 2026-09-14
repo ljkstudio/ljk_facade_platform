@@ -90,8 +90,10 @@ class MoldJob:
     grid_order: str = DEFAULT_GRID_ORDER
     created_at: str = ""
     job_hash: str = ""
-    #: v1 은 절대 명령 한 벌만 낸다. 순서를 넣게 되면 여기가 늘어난다.
+    #: 공정 순서에서 몇 번째 벌인가. 단독 job 은 0.
     pass_index: int = 0
+    #: 이 벌이 출발하는 자세 (핀 높이 mm). 없으면 수축에서 출발한 것으로 본다.
+    from_pose_mm: Optional[List[float]] = None
 
     @property
     def release(self):
@@ -144,8 +146,10 @@ def build_job(
     clamp=False,
     panel_name="",
     created_at=None,
+    from_pose=None,
+    pass_index=0,
 ):
-    # type: (List[float], BedSpec, Optional[Calibration], str, bool, str, Optional[str]) -> MoldJob
+    # type: (List[float], BedSpec, Optional[Calibration], str, bool, str, Optional[str], Optional[List[float]], int) -> MoldJob
     """핀 높이 목록에서 job 을 만든다.
 
     Args:
@@ -154,6 +158,9 @@ def build_job(
         calibration: 축별 영점 보정. 없으면 전 축 0 으로 보되 release 는 아니다.
         grid_order: 입력 목록이 격자를 도는 순서. 축 순서와 **다른 것**이다.
         clamp: 범위를 넘는 스트로크를 한계로 자를지. 자르더라도 위반은 남는다.
+        from_pose: 직전 자세의 핀 높이 (mm), `grid_order` 순서. 이동 시간을
+            여기서부터 잰다. 없으면 수축 상태에서 출발한 것으로 본다.
+        pass_index: 공정 순서에서 몇 번째 벌인가.
     """
     n = bed.nx * bed.ny
     heights = list(pin_heights)
@@ -216,7 +223,22 @@ def build_job(
         )
 
     commands.sort(key=lambda c: c.axis)
-    checks = run_checks(commands, bed)
+
+    from_strokes = None
+    from_list = None
+    if from_pose is not None:
+        from_list = [_finite(v, "from_pose[%d]" % i) for i, v in enumerate(from_pose)]
+        if len(from_list) != n:
+            raise JobError(
+                "from_pose 개수가 격자와 다르다: %d vs %d" % (len(from_list), n)
+            )
+        from_strokes = {}
+        for index, height in enumerate(from_list):
+            ix, iy = cell_of(index, bed.nx, bed.ny, grid_order, "x0y0")
+            axis = axis_of(ix, iy, bed.nx, bed.ny, bed.axis_order, bed.origin_corner)
+            from_strokes[axis] = height - fixed - cal.offset(axis)
+
+    checks = run_checks(commands, bed, from_strokes)
 
     warnings = []
     unverified = bed.unverified_fields()
@@ -259,6 +281,8 @@ def build_job(
         "grid_order": grid_order,
         "clamp": bool(clamp),
         "panel_name": panel_name,
+        "pass_index": int(pass_index),
+        "from_pose": None if from_list is None else ["%.6f" % v for v in from_list],
         "heights": ["%.6f" % h for h in heights],
     }
     job_hash = hashlib.sha256(
@@ -277,4 +301,6 @@ def build_job(
         if created_at is not None
         else datetime.datetime.now().replace(microsecond=0).isoformat(),
         job_hash=job_hash,
+        pass_index=int(pass_index),
+        from_pose_mm=from_list,
     )

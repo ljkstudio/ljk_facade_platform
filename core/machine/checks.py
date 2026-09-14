@@ -229,11 +229,15 @@ def check_neighbors(commands, nx, ny, spacing_mm, max_delta_mm, max_tilt_deg):
     )
 
 
-def check_move(commands, speed_mm_s):
-    """수축(스트로크 0)에서 목표까지, 가장 먼 축이 정하는 시간."""
+def check_move(commands, speed_mm_s, from_strokes=None):
+    """직전 자세에서 목표까지, 가장 먼 축이 정하는 시간.
+
+    `from_strokes` 는 축 → 출발 스트로크 (mm). 없으면 수축(0)에서 출발한다.
+    """
     worst, worst_axis = 0.0, None
     for c in commands:
-        travel = abs(c.achieved_stroke_mm)
+        start = 0.0 if from_strokes is None else float(from_strokes.get(c.axis, 0.0))
+        travel = abs(c.achieved_stroke_mm - start)
         if travel > worst:
             worst, worst_axis = travel, c.axis
     return MoveCheck(
@@ -264,8 +268,8 @@ def check_quantization(commands, step_mm, position_accuracy_mm=0.0):
     )
 
 
-def run_checks(commands, bed):
-    # type: (List, object) -> CheckReport
+def run_checks(commands, bed, from_strokes=None):
+    # type: (List, object, Optional[dict]) -> CheckReport
     neighbor, tilt = check_neighbors(
         commands,
         bed.nx,
@@ -281,5 +285,5 @@ def run_checks(commands, bed):
         quantization=check_quantization(
             commands, bed.actuator.mm_per_step, bed.actuator.position_accuracy_mm
         ),
-        move=check_move(commands, bed.actuator.effective_speed_mm_s),
+        move=check_move(commands, bed.actuator.effective_speed_mm_s, from_strokes),
     )

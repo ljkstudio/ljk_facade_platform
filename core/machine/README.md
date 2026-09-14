@@ -17,14 +17,18 @@ achieved[i]   = steps[i] * mm_per_step
 ```bash
 python -m core.machine --heights plugin/fixtures/T3_hemisphere.json --panel T3
 python -m core.machine --heights heights.json --out build/jobs --clamp
+python -m core.machine --heights heights.json --receive 200    # 받는 자세 + 성형 자세 두 벌
 ```
 
 REST 로 같은 것:
 
 ```
-GET  /api/machine/bed    지금 쓰는 스펙과 각 숫자의 출처
-POST /api/machine/job    핀 높이 → 축 명령 + 검사 + CSV
+GET  /api/machine/bed             지금 쓰는 스펙과 각 숫자의 출처
+POST /api/machine/job             핀 높이 → 축 명령 + 검사 + CSV
+POST /api/geometry/fabricability  상류 게이트 — 이 곡면을 이 베드로 만들 수 있는가
 ```
+
+상류 게이트의 한계값은 `core/geometry/fabricability.py` 의 `limits_from_bed()` 가 **이 스펙에서** 내려받는다. 게이트와 기계 검사가 서로 다른 숫자를 쓰면 둘 중 하나는 반드시 거짓말이 된다.
 
 ## 파일
 
@@ -37,6 +41,7 @@ POST /api/machine/job    핀 높이 → 축 명령 + 검사 + CSV
 | `job.py` | 변환과 job 생성 |
 | `checks.py` | 검사 넷 — 전부 여유(margin)로 답한다 |
 | `export.py` | `job.json` · `job.csv` |
+| `poses.py` | 받는 자세·수축 자세·전이. 공정 순서 두 벌을 만든다 |
 | `cli.py` | `python -m core.machine` |
 
 ## 알아야 막지 않는 것 다섯

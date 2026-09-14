@@ -17,6 +17,7 @@ import sys
 from core.machine.calibration import load_calibration
 from core.machine.export import job_to_csv, write_job
 from core.machine.job import DEFAULT_GRID_ORDER, build_job
+from core.machine.poses import PoseError, build_sequence
 from core.machine.spec import DEFAULT_BED_SPEC_PATH, load_bed_spec
 
 
@@ -51,35 +52,74 @@ def main(argv=None):
     ap.add_argument("--panel", default="", help="패널 이름")
     ap.add_argument("--clamp", action="store_true", help="범위를 넘는 스트로크를 한계로 자른다")
     ap.add_argument("--out", default=None, help="job.json/csv 를 쓸 폴더. 없으면 화면에만")
+    ap.add_argument(
+        "--receive",
+        nargs="?",
+        const="mid",
+        default=None,
+        metavar="MM",
+        help="받는 자세를 앞에 붙여 두 벌로 낸다. 값을 생략하면 중간 스트로크",
+    )
     args = ap.parse_args(argv)
 
     bed = load_bed_spec(args.spec)
     cal = load_calibration(args.calibration) if args.calibration else None
-    job = build_job(
-        read_heights(args.heights),
-        bed,
-        calibration=cal,
-        grid_order=args.grid_order,
-        clamp=args.clamp,
-        panel_name=args.panel,
-    )
+    heights = read_heights(args.heights)
+
+    if args.receive is None:
+        jobs = [
+            build_job(
+                heights,
+                bed,
+                calibration=cal,
+                grid_order=args.grid_order,
+                clamp=args.clamp,
+                panel_name=args.panel,
+            )
+        ]
+    else:
+        height = None if args.receive == "mid" else float(args.receive)
+        try:
+            jobs = build_sequence(
+                bed,
+                heights,
+                receive_height_mm=height,
+                calibration=cal,
+                grid_order=args.grid_order,
+                clamp=args.clamp,
+                panel_name=args.panel or "panel",
+            )
+        except PoseError as exc:
+            raise SystemExit(str(exc))
 
     print("베드      %s  (스펙 지문 %s)" % (bed.name, bed.fingerprint()))
-    print("배선      %s" % job.addressing_line())
-    print("job       %s  축 %d개" % (job.job_hash, len(job.commands)))
-    print(job.checks.summary())
-    for w in job.warnings:
-        print("[경고] %s" % w)
-    print("release   %s" % ("예" if job.release else "아니오"))
+    print("배선      %s" % jobs[0].addressing_line())
+
+    total = 0.0
+    for job in jobs:
+        label = "pass %d %s" % (job.pass_index, job.panel_name) if len(jobs) > 1 else "job"
+        print("")
+        print("%-9s %s  축 %d개" % (label, job.job_hash, len(job.commands)))
+        print(job.checks.summary())
+        total += job.checks.move.seconds
+        for w in job.warnings:
+            print("[경고] %s" % w)
+        print("release   %s" % ("예" if job.release else "아니오"))
+
+    if len(jobs) > 1:
+        print("")
+        print("합계      이동 %.1f s (%d벌)" % (total, len(jobs)))
 
     if args.out:
-        json_path, csv_path = write_job(job, args.out)
-        print("wrote     %s" % json_path)
-        print("wrote     %s" % csv_path)
+        for job in jobs:
+            json_path, csv_path = write_job(job, args.out)
+            print("wrote     %s" % json_path)
+            print("wrote     %s" % csv_path)
     else:
-        sys.stdout.write(job_to_csv(job))
+        for job in jobs:
+            sys.stdout.write(job_to_csv(job))
 
-    return 0 if job.checks.ok else 1
+    return 0 if all(j.checks.ok for j in jobs) else 1
 
 
 if __name__ == "__main__":
