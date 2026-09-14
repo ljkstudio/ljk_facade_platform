@@ -15,6 +15,15 @@ class FabricabilityCheck:
     warnings: List[str] = field(default_factory=list)
     max_pin_step_mm: float = 0.0
     max_pin_step_limit_mm: float = 50.0
+    #: 이웃 단차에서 환산한 캡 기울기 (deg) 와 그 한계.
+    max_tilt_deg: float = 0.0
+    max_tilt_limit_deg: float = 0.0
+    #: **실제로 걸리는 단차 한계** (mm). 이웃 단차 한계와 기울기 한계 중 작은 쪽.
+    #: 둘을 따로 적어 두면 큰 쪽이 장식이 되고, 장식인 줄 모르면 상류가 하류보다
+    #: 관대해진다 — 게이트가 통과시킨 곡면을 기계가 떨어뜨린다.
+    binding_pin_step_mm: float = 0.0
+    #: 무엇이 그 한계를 쥐고 있나: `tilt` | `step` | `none`.
+    binding_limit: str = "none"
     min_curvature_radius_mm: float = 0.0
     out_of_bounds_pin_count: int = 0
     clamped_pin_count: int = 0

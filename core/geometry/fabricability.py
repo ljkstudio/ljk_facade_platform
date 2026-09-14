@@ -48,6 +48,36 @@ class FabricabilityLimits:
     min_height_mm: float
     #: 최고 높이 (mm).
     max_height_mm: float
+    #: 핀 캡이 기울 수 있는 최대각 (deg). **하류 `TiltCheck` 와 같은 값이어야 한다.**
+    max_tilt_deg: float = 0.0
+    #: 핀 간격 (mm). 기울기를 단차로 환산할 때 쓴다.
+    spacing_mm: float = 0.0
+
+
+    @property
+    def tilt_as_step_mm(self):
+        # type: () -> float
+        """기울기 한계를 단차로 환산한 값 (mm). 모르면 무한.
+
+        `spacing · tan(tilt)`. 지금 스펙에서 200 · tan 12° = **42.5 mm**.
+        """
+        if self.max_tilt_deg <= 0.0 or self.spacing_mm <= 0.0:
+            return float("inf")
+        return self.spacing_mm * math.tan(math.radians(self.max_tilt_deg))
+
+    @property
+    def binding_pin_step_mm(self):
+        # type: () -> float
+        """**실제로 걸리는 단차 한계.** 둘 중 작은 쪽."""
+        return min(self.max_pin_step_mm, self.tilt_as_step_mm)
+
+    @property
+    def binding_limit(self):
+        # type: () -> str
+        """무엇이 그 한계를 쥐고 있나 — `tilt` | `step` | `none`."""
+        if self.tilt_as_step_mm == float("inf") and self.max_pin_step_mm <= 0.0:
+            return "none"
+        return "tilt" if self.tilt_as_step_mm < self.max_pin_step_mm else "step"
 
 
 def limits_from_bed(bed):
@@ -63,6 +93,11 @@ def limits_from_bed(bed):
         min_curvature_radius_mm=_radius_from_tilt(bed.spacing_mm, a.max_tilt_deg),
         min_height_mm=a.fixed_rise_mm,
         max_height_mm=a.fixed_rise_mm + a.stroke_max_mm,
+        # **하류 `TiltCheck` 와 같은 값.** 이것이 빠져 있던 동안 게이트는 캡
+        # 기울기를 아예 안 봤고, 그래서 게이트를 통과한 곡면이 기계 검사에서
+        # 떨어졌다(실측: 구면 R=1500 — 게이트 통과, 기계 거부).
+        max_tilt_deg=a.max_tilt_deg,
+        spacing_mm=bed.spacing_mm,
     )
 
 
@@ -127,6 +162,12 @@ def check_fabricability(
     warnings = []
 
     # ── 이웃 단차 (4-이웃) ──────────────────────────────
+    #
+    # **걸리는 한계는 둘 중 작은 쪽이다.** 이웃 단차 한계(60 mm)와 캡 기울기
+    # 한계(12° → 200·tan12° = 42.5 mm)를 따로 두면 큰 쪽이 장식이 되고, 장식인
+    # 줄 모르면 **상류가 하류보다 관대해진다** — 게이트가 통과시킨 곡면을 기계
+    # 검사가 떨어뜨린다(실측: 구면 R=1500). 게이트의 존재 이유가 그걸 막는 것이다.
+    binding = limits.binding_pin_step_mm
     max_step = 0.0
     step_pairs = 0
     plateau_edges = 0
@@ -139,17 +180,21 @@ def check_fabricability(
                 step = abs(at(ix, iy) - at(jx, jy))
                 if step > max_step:
                     max_step = step
-                if step > limits.max_pin_step_mm:
+                if step > binding:
                     step_pairs += 1
                     if clamp_flags is not None:
                         a = clamp_flags[iy * nx + ix]
                         b = clamp_flags[jy * nx + jx]
                         if a != b:
                             plateau_edges += 1
+    max_tilt = math.degrees(math.atan(max_step / spacing_mm)) if spacing_mm > 0 else 0.0
     if step_pairs:
         violations.append(
-            "이웃 핀 단차가 한계를 넘는다: 최대 %.1f mm / 한계 %.1f mm, %d쌍"
-            % (max_step, limits.max_pin_step_mm, step_pairs)
+            "이웃 핀 단차가 한계를 넘는다: 최대 %.1f mm (캡 기울기 %.1f°) / "
+            "한계 %.1f mm — %s 가 쥐고 있다, %d쌍"
+            % (max_step, max_tilt, binding,
+               "캡 기울기 %.0f°" % limits.max_tilt_deg if limits.binding_limit == "tilt"
+               else "이웃 단차 한계", step_pairs)
         )
 
     # ── 도달 범위 ──────────────────────────────────────
@@ -204,6 +249,10 @@ def check_fabricability(
         warnings=warnings,
         max_pin_step_mm=max_step,
         max_pin_step_limit_mm=limits.max_pin_step_mm,
+        max_tilt_deg=max_tilt,
+        max_tilt_limit_deg=limits.max_tilt_deg,
+        binding_pin_step_mm=binding,
+        binding_limit=limits.binding_limit,
         min_curvature_radius_mm=min_radius,
         out_of_bounds_pin_count=out_of_bounds,
         clamped_pin_count=clamped,
