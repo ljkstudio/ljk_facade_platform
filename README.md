@@ -120,6 +120,30 @@ run_all()
 
 ---
 
+## 이어받기 (2026-09-15 · M4)
+
+**지금 상태** — 기하 → 성형가능 게이트 → job → 자기검증 → 시뮬레이션 → 완료 보고 → 대조까지 루프가 닫혔고, 여기에 **motion 계약**(이상 시 기본 `stop_all`)과 **멈춘 뒤 거동**(기본 `require_homing`, 거절 다섯)이 붙어 있다. 전부 라이노·실물 없이 돈다. 테스트 507 통과, 픽스처·문서·돌연변이 목록 게이트 PASS. 스펙 24필드 중 **미검증 11개, `measured` 는 아직 0개**(베드가 실물로 없다).
+
+**다음 할 일 세 줄**
+
+1. **사용자에게 받을 것** — [`docs/need-from-you.md`](docs/need-from-you.md) A 세 줄(수축 전장·드라이버 pulse/rev·리밋 히스테리시스). 자 하나와 화면 사진 한 장이면 미검증 11개 중 3개가 내려간다. 그 다음이 벤더 메일 넉 줄(B).
+2. **라이노가 비면** — 캔버스 배선만 남았다. GH 어댑터에서 `POST /api/machine/job` 호출, 상류 한계를 `limits_from_bed()` 에 맞추기, `plugin/fixtures/_baseline` 재생성. 판정 로직은 이미 순수 파이썬으로 서 있다.
+3. **그 뒤** — `AdaptiveMold.Core` 에 기계 계층이 통째로 없다. `.gha` 배포를 하려면 같은 것이 필요하고, NUnit 러너가 라이노 안에서 돈다.
+
+**검증 명령 넷**
+
+```bash
+python -m pytest -q                                      # 507
+python adaptive_mold/tools/check_fixture_invariance.py   # 픽스처 불변
+python adaptive_mold/tools/mutate_spec.py --check        # 흔들 목록이 빠짐없나 (즉시)
+python adaptive_mold/tools/replay_bugs.py                # 과거 결함 검출률 (~3분)
+python -m core.machine --envelope                        # 이 베드가 만들 수 있는 곡률
+```
+
+**읽는 순서** — [`docs/need-from-you.md`](docs/need-from-you.md) → [`docs/job-format-v1.md`](docs/job-format-v1.md)(제어반 계약) → [`core/machine/README.md`](core/machine/README.md) → 저널 [`J-018`](docs/journal/J-018-M4-machine-job.md)–[`J-024`](docs/journal/J-024-M4-bug-replay.md).
+
+---
+
 ## 문서 지도
 
 | 문서 | 내용 |
